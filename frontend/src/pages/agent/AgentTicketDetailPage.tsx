@@ -24,8 +24,8 @@ import {
   ArrowLeft,
   Send,
   User,
-  Sparkles,
 } from 'lucide-react';
+import { AiAssistantDock } from '../../components/agent/AiAssistantDock';
 
 export const AgentTicketDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -127,6 +127,33 @@ export const AgentTicketDetailPage: React.FC = () => {
       setTimeout(() => setSuccessBanner(null), 4000);
     } catch (err: any) {
       alert(err.response?.data?.message || 'Failed to send agent reply.');
+    } finally {
+      setIsSendingReply(false);
+    }
+  };
+
+  const handleApplyCategory = (newCategory: string) => {
+    setTicket((prev) => (prev ? { ...prev, category: newCategory } : null));
+    setSuccessBanner(`Ticket category updated to '${newCategory}'.`);
+    setTimeout(() => setSuccessBanner(null), 4000);
+  };
+
+  const handleInsertReply = (text: string) => {
+    setReplyText(text);
+  };
+
+  const handleSendDirectReply = async (text: string) => {
+    if (!id || !text.trim()) return;
+    setIsSendingReply(true);
+    try {
+      await ticketsApi.addMessage(id, { message: text.trim() });
+      setReplyText('');
+      const updatedTicket = await ticketsApi.getTicketById(id);
+      setTicket(updatedTicket);
+      setSuccessBanner('AI-suggested reply reviewed and sent to client.');
+      setTimeout(() => setSuccessBanner(null), 4000);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Failed to send reply.');
     } finally {
       setIsSendingReply(false);
     }
@@ -324,24 +351,18 @@ export const AgentTicketDetailPage: React.FC = () => {
           </Card>
         </div>
 
-        {/* RIGHT COLUMN: Customer Context Panel & AI Placeholder (5 Cols) */}
+        {/* RIGHT COLUMN: Customer Context Panel & AI Assistant Dock (5 Cols) */}
         <div className="lg:col-span-5 space-y-5">
-          {/* AI Assistant Integration Banner (Phase 5 Anchor) */}
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200/80 rounded-lg p-4 shadow-sm">
-            <div className="flex items-start space-x-3">
-              <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wide">
-                  AI Intelligence Assistant
-                </h4>
-                <p className="text-[11px] text-blue-800 mt-1 leading-normal">
-                  Phase 5 AI Hub docking point. Automatic conversation summarization, customer sentiment analysis, suggested replies, and next-best actions will activate here.
-                </p>
-              </div>
-            </div>
-          </div>
+          {/* Phase 5 AI Assistant Copilot Dock */}
+          {ticket && (
+            <AiAssistantDock
+              ticketId={ticket.id}
+              currentCategory={ticket.category}
+              onApplyCategory={handleApplyCategory}
+              onInsertReply={handleInsertReply}
+              onSendDirectReply={handleSendDirectReply}
+            />
+          )}
 
           {/* Customer Profile & Financial Tier */}
           <Card title="Client Profile & Risk Overview">

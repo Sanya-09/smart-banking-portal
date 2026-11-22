@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationService, ApplicationService>();
         services.AddScoped<IKycService, KycService>();
         services.AddScoped<ITicketService, TicketService>();
+        services.AddScoped<IAiAssistantService, AiAssistantService>();
 
         return services;
     }

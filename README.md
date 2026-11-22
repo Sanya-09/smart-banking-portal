@@ -1,11 +1,11 @@
 # Smart Banking Portal with AI-Powered Customer Support
 ### Wealth Management (WM) Pre-Joining Assessment
 
-[![Phase](https://img.shields.io/badge/Phase-3%20Customer%20Banking%20Portal-success.svg)](#current-development-phase)
+[![Phase](https://img.shields.io/badge/Phase-5%20AI%20Support%20Copilot-success.svg)](#current-development-phase)
 [![Frontend](https://img.shields.io/badge/Frontend-React%20%7C%20TypeScript%20%7C%20Vite%20%7C%20Tailwind-teal.svg)](#technology-stack)
 [![Backend](https://img.shields.io/badge/Backend-ASP.NET%20Core%208%20%7C%20Clean%20Architecture-163A5F.svg)](#technology-stack)
 [![Database](https://img.shields.io/badge/Database-Microsoft%20SQL%20Server%20%7C%20Port%201433-blue.svg)](#database-integration)
-[![Tests](https://img.shields.io/badge/Tests-14%20Passed-success.svg)](#automated-testing)
+[![Tests](https://img.shields.io/badge/Tests-34%20Passed-success.svg)](#automated-testing)
 
 ---
 
@@ -13,11 +13,13 @@
 
 The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financial services application engineered as part of the **Wealth Management (WM) Pre-Joining Assessment**. The application brings together high-net-worth customer self-service capabilities and an intelligence-augmented support command center within a unified, role-governed platform.
 
-### Current Status: PHASE 3 COMPLETED & VERIFIED
+### Current Status: PHASE 5 COMPLETED & VERIFIED
 - **Phase 1 (Foundation):** Established monorepo, Clean Architecture solution, and full documentation baseline.
 - **Phase 2 (Database & REST APIs):** Implemented 11 Domain entities, `BankingDbContext`, EF Core migrations (`InitialCreate`), PBKDF2 password hashing, JWT Bearer authentication, refresh token rotation, customer data isolation, and full RESTful controllers.
 - **Phase 2 Validation (Live SQL Server Integration):** Deployed containerized Microsoft Azure SQL Edge on port 1433, executed EF Core migration `InitialCreate`, verified table creation and foreign key constraints, verified automatic product seed data, and executed full end-to-end live API verification tests against `http://localhost:5000` with 100% pass rate.
 - **Phase 3 (Customer Banking Portal UI & Workflows):** Built the complete customer-facing Single Page Application in React, TypeScript, and Tailwind CSS. Implemented customer authentication, portfolio dashboard, wealth product catalog with category filters, multi-step application wizard, real-time application tracker, KYC compliance registration, support inquiries queue with chronological conversational threads, and client profile/investor suitability management.
+- **Phase 4 (Support Agent & Admin Operations Dashboard):** Built role-based operations interfaces for Support Agents and Administrators. Includes triage dashboards, multi-criteria ticket queues, one-click ticket claiming, 2-column ticket workspace with rich Customer Context Panel, administrative reassignment modal, and staff workload management.
+- **Phase 5 (AI-Powered Customer Support Assistant):** Engineered an enterprise-grade AI Copilot (`AiAssistantDock`) docked inside the ticket workspace. Integrates configurable LLM providers (`ILlmProvider` / `OpenAiCompatibleLlmProvider`), conversation summarization, sentiment and urgency classification, intent and category recommendations, contextual response suggestions (Concise, Professional, Detailed), and next-best actions. Enforces strict human-in-the-loop controls, customer data minimization, prompt injection protections (`<CUSTOMER_CONVERSATION>` XML isolation), and SQL Server persistence in `Ticket_AI_Metrics` with audit trails.
 - **Live Servers:** Microsoft SQL Server (`localhost:1433`), Backend API (`http://localhost:5000`), and Frontend Vite dev server (`http://localhost:3000`) are actively running.
 
 ---
@@ -55,6 +57,17 @@ The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financia
 | **Tickets** | `GET /api/tickets` | Lists tickets (customer sees own; agent sees all) |
 | **Tickets** | `GET /api/tickets/{id}` | Retrieves ticket thread (enforces customer tenant isolation) |
 | **Tickets** | `POST /api/tickets/{id}/messages` | Appends message to ticket thread |
+| **Tickets** | `PATCH /api/tickets/{id}/status` | Updates ticket lifecycle status (`SupportAgent`, `Admin`) |
+| **Tickets** | `PATCH /api/tickets/{id}/priority` | Updates ticket priority level (`SupportAgent`, `Admin`) |
+| **Tickets** | `POST /api/tickets/{id}/claim` | Assigns unassigned ticket to current agent (`SupportAgent`, `Admin`) |
+| **Tickets** | `GET /api/tickets/{id}/customer-context` | Aggregates client profile, applications, KYC, and tickets (`SupportAgent`, `Admin`) |
+| **AI Copilot** | `POST /api/tickets/{id}/ai/analyze` | Generates summary, sentiment, category, next actions (`SupportAgent`, `Admin`) |
+| **AI Copilot** | `GET /api/tickets/{id}/ai/analysis` | Retrieves persisted AI analysis metrics (`SupportAgent`, `Admin`) |
+| **AI Copilot** | `POST /api/tickets/{id}/ai/suggest-reply` | Contextual draft replies (Concise, Professional, Detailed) (`SupportAgent`, `Admin`) |
+| **AI Copilot** | `POST /api/tickets/{id}/ai/apply-category` | Explicit human acceptance of suggested category (`SupportAgent`, `Admin`) |
+| **Admin** | `GET /api/admin/metrics` | Executive KPIs and enterprise triage metrics (`Admin`) |
+| **Admin** | `GET /api/admin/agents` | Support staff directory with active workload balance ratings (`SupportAgent`, `Admin`) |
+| **Admin** | `PUT /api/tickets/{id}/assign` | Reassigns ticket to target agent (`Admin`) |
 | **Diagnostics** | `GET /health` | Health check probe |
 | **Documentation** | `GET /swagger` | Swagger UI & OpenAPI 3.0 documentation |
 
@@ -67,8 +80,8 @@ The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financia
 | **Frontend** | React.js (v18+), TypeScript, Vite, Tailwind CSS, React Router (v6+), Axios, Lucide React, Recharts |
 | **Backend** | ASP.NET Core Web API (.NET 8 LTS), C#, Entity Framework Core (.NET 8), ASP.NET Core Identity & JWT |
 | **Database** | Microsoft SQL Server (Containerized Azure SQL Edge, EF Core Migrations, Idempotent script in `docs/migrations.sql`) |
-| **Cloud Storage** | AWS S3 / Azure Blob Storage abstraction with local disk fallback (Planned Phase 3) |
-| **AI Integration** | Modular provider abstraction (OpenAI, Azure OpenAI, with deterministic offline Mock engine) (Planned Phase 5) |
+| **AI Copilot** | Provider abstraction (`ILlmProvider` / `OpenAiCompatibleLlmProvider`), OpenAI / Azure OpenAI Service, prompt injection protections (`<CUSTOMER_CONVERSATION>` XML isolation), customer data minimization |
+| **Cloud Storage** | AWS S3 / Azure Blob Storage abstraction with local disk fallback (Planned Phase 6) |
 
 ---
 

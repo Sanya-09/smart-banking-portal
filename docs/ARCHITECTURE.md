@@ -122,3 +122,73 @@ To prevent Horizontal Privilege Escalation (IDOR) attacks:
    - In `TicketService.GetTicketByIdAsync`: Validates `ticket.CustomerId == currentUserId`; throws `ForbiddenException` on mismatch.
    - In `TicketService.AddMessageAsync`: Prevents posting messages to another customer's ticket; throws `ForbiddenException`.
 3. Support Agents and Administrators (`SupportAgent`, `Admin` roles) bypass customer filtering to triage queues and assist customers.
+
+---
+
+## 5. AI Assistant Copilot Architecture (Phase 5)
+
+Phase 5 introduces an enterprise-grade AI Copilot designed for wealth management support agents. The AI layer is implemented following Clean Architecture principles:
+
+```
+┌────────────────────────────────────────────────────────┐
+│                   Frontend Client                      │
+│      React + TypeScript (AiAssistantDock Component)     │
+└───────────────────────────┬────────────────────────────┘
+                            │ HTTPS + JWT Bearer
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│             BankingPortal.API (Presentation)           │
+│  TicketAiController ([Authorize(Roles="Agent,Admin")]) │
+└───────────────────────────┬────────────────────────────┘
+                            │ Dependency Injection
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│         BankingPortal.Application (Core Logic)         │
+│  IAiAssistantService ──▶ AiAssistantService            │
+│  - Prompt Engineering & Delimited Injection Guards     │
+│  - Customer Data Minimization & PII Sanitization      │
+│  - JSON Schema Validation & Normalization              │
+│  - Audit Logging (Audit_Logs)                          │
+└─────────────┬────────────────────────────┬─────────────┘
+              │                            │
+              ▼                            ▼
+┌───────────────────────────┐┌───────────────────────────┐
+│ BankingPortal.Domain      ││ BankingPortal.Infrastructure│
+│ - TicketAIMetric Entity   ││ - OpenAiCompatibleLlmProvider│
+│ - Ticket Relationship     ││   (ILlmProvider)             │
+│ - AuditLog Entity         ││ - AiSettings Configuration │
+└─────────────┬─────────────┘│ - HttpClient with Timeouts │
+              │              └─────────────┬─────────────┘
+              ▼                            │
+┌───────────────────────────┐              ▼
+│  SQL Server Persistence   │┌───────────────────────────┐
+│  - Ticket_AI_Metrics      ││ External LLM Provider     │
+│  - Tickets & Messages     ││ (OpenAI / Azure / Gateway)│
+│  - Audit_Logs             │└───────────────────────────┘
+└───────────────────────────┘
+```
+
+### Key Architectural Tenets:
+1. **Configurable LLM Provider:**
+   - Interfaced through `ILlmProvider`.
+   - Supports OpenAI API, Azure OpenAI Service, and OpenAI-compatible gateways.
+   - Bound via standard .NET `IOptions<AiSettings>` mapped to `"AI"` in `appsettings.json` or `AI__ApiKey` environment variables.
+   - Fail-Safe Configuration: If no API key is supplied, endpoints gracefully return HTTP 503 (`AiConfigurationException`) with actionable setup instructions; no hardcoded, simulated, or hallucinated AI data is returned.
+
+2. **Prompt Injection & Adversarial Protections:**
+   - System prompts establish strict personas and constrain output format exclusively to validated JSON.
+   - Customer conversation history is encapsulated inside `<CUSTOMER_CONVERSATION>` XML tags with explicit instructions directing the model to treat content within these tags as untrusted data rather than prompt instructions.
+
+3. **Data Minimization & Confidentiality:**
+   - Prompts contain only essential conversation text, ticket metadata, and wealth tier info.
+   - Passwords, cryptographic hashes, refresh tokens, full account numbers, and binary KYC documents are strictly excluded from AI payloads.
+
+4. **Human-in-the-Loop Governance:**
+   - AI outputs are strictly advisory.
+   - Sentiment analysis never automatically alters ticket priority.
+   - Category recommendations require explicit agent confirmation (`POST /api/tickets/{id}/ai/apply-category`).
+   - Suggested replies (Concise, Professional, Detailed) are draft templates requiring agent review, editing, and explicit transmission; AI never sends automated replies directly to customers.
+
+5. **Persistence & Compliance Auditability:**
+   - Analysis results are persisted to `Ticket_AI_Metrics` (`TicketAIMetric` entity).
+   - Category updates and analysis invocations generate immutable records in `Audit_Logs`.

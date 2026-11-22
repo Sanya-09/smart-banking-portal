@@ -88,6 +88,27 @@ public class ExceptionHandlingMiddleware
                 };
                 break;
 
+            case AiConfigurationException configEx:
+                statusCode = HttpStatusCode.ServiceUnavailable;
+                errorPayload = new
+                {
+                    status = (int)statusCode,
+                    title = "AI Service Not Configured",
+                    message = configEx.Message,
+                    isConfigError = true
+                };
+                break;
+
+            case AiProviderException providerEx:
+                statusCode = (HttpStatusCode)providerEx.StatusCode;
+                errorPayload = new
+                {
+                    status = (int)statusCode,
+                    title = "AI Provider Error",
+                    message = providerEx.Message
+                };
+                break;
+
             default:
                 _logger.LogError(exception, "Unhandled exception occurred: {Message}", exception.Message);
                 statusCode = HttpStatusCode.InternalServerError;

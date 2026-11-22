@@ -398,9 +398,98 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
 
 ---
 
+### AI Assistant & Copilot Endpoints (`/api/tickets/{ticketId}/ai/*`)
+
+#### `POST /api/tickets/{ticketId}/ai/analyze`
+- **Authorization:** `SupportAgent`, `Admin`
+- **Description:** Runs comprehensive LLM-based analysis of the entire ticket inquiry thread and customer profile. Analyzes customer's primary concern, key facts, actions taken, unresolved items, sentiment (positive/neutral/negative/urgent) with confidence and reasoning, intent and suggested category, and advisory next-best actions. Persists metrics to `Ticket_AI_Metrics` and records audit log.
+- **Response `200 OK`:**
+  ```json
+  {
+    "ticketId": "2062bc47-08d0-4ab1-a35e-453049a1cf4b",
+    "summary": {
+      "mainConcern": "Client requesting expedited processing of private equity advisory application.",
+      "keyFacts": ["Application ref APP-20261121-021EF1", "KYC documents uploaded"],
+      "actionsTaken": ["Agent confirmed submission status in queue"],
+      "unresolvedIssues": ["Senior underwriter review pending"]
+    },
+    "sentiment": {
+      "overallSentiment": "Neutral",
+      "confidenceScore": 0.88,
+      "reasoning": "Inquiry is professional and direct without signs of distress.",
+      "customerToneSummary": "Professional and urgent"
+    },
+    "intent": {
+      "primaryIntent": "Check Application Status",
+      "suggestedCategory": "Wealth Advisory",
+      "confidenceScore": 0.94,
+      "reasoning": "Content references private equity product onboarding."
+    },
+    "nextBestActions": [
+      {
+        "action": "Expedite Compliance Review",
+        "rationale": "High net worth tier customer with complete documentation.",
+        "urgency": "High"
+      }
+    ],
+    "modelVersion": "gpt-4o-mini",
+    "generatedAt": "2026-11-22T12:00:00Z"
+  }
+  ```
+- **Response `503 Service Unavailable`:** Returned if `AI:ApiKey` or `AI__ApiKey` is unconfigured.
+  ```json
+  {
+    "message": "AI Assistant service is not configured. Please configure 'AI:ApiKey' (or environment variable 'AI__ApiKey') in the backend configuration to enable live AI capabilities.",
+    "isConfigError": true
+  }
+  ```
+- **Response `502 Bad Gateway`:** Returned if the LLM provider fails, returns non-JSON, or rate limits.
+- **Response `403 Forbidden`:** Returned if invoked by customer account.
+
+#### `GET /api/tickets/{ticketId}/ai/analysis`
+- **Authorization:** `SupportAgent`, `Admin`
+- **Description:** Retrieves the latest cached/persisted AI analysis for a ticket from `Ticket_AI_Metrics` without re-calling the external LLM provider.
+- **Response `200 OK`:** `TicketAiAnalysisResponse` object.
+- **Response `404 Not Found`:** If no AI analysis has been performed on this ticket yet.
+
+#### `POST /api/tickets/{ticketId}/ai/suggest-reply`
+- **Authorization:** `SupportAgent`, `Admin`
+- **Description:** Generates 3 contextual response options (Concise, Professional, Detailed) tailored to the conversation history and customer wealth tier. Never sends replies automatically to the customer; responses require explicit agent review.
+- **Request Body:**
+  ```json
+  {
+    "customerNotes": "Client expressed desire to complete verification before market open.",
+    "customInstructions": "Offer to arrange a direct callback with portfolio manager.",
+    "preferredStyle": "Professional"
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "ticketId": "2062bc47-08d0-4ab1-a35e-453049a1cf4b",
+    "conciseReply": "Dear Alex, we have flagged your application with compliance for morning review.",
+    "professionalReply": "Dear Alex,\n\nThank you for reaching out. We have expedited your application with our wealth underwriting team...",
+    "detailedReply": "Dear Alex,\n\nI have reviewed your application and verified your KYC documents...",
+    "keyPointsAddressed": ["Application status", "Next steps", "Portfolio manager callback"],
+    "modelVersion": "gpt-4o-mini"
+  }
+  ```
+
+#### `POST /api/tickets/{ticketId}/ai/apply-category`
+- **Authorization:** `SupportAgent`, `Admin`
+- **Description:** Applies an AI-suggested category to the ticket upon explicit human-agent acceptance. Mutates the ticket in SQL Server and logs an audit trail.
+- **Request Body:**
+  ```json
+  {
+    "category": "Wealth Planning & Portfolio Review"
+  }
+  ```
+- **Response `200 OK`:** Updated `TicketResponse` object.
+
+---
+
 ## 4. Planned Endpoints (Deferred to Future Phases)
 
-- **AI Copilot Endpoints (`/api/ai/*`):** Summarization, suggested response generation, sentiment analysis, and next-best actions (*Deferred to Phase 5*).
 - **Physical Binary Cloud Upload / Ephemeral Pre-Signed URLs (`/api/kyc/{id}/download-url`):** Direct AWS S3/Azure Blob Storage streaming (*Deferred to Phase 6*).
 - **In-App Real-time Notifications (`/api/notifications`):** SignalR push notifications (*Deferred to Phase 6*).
 
@@ -423,7 +512,7 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
 | `/profile` | `ProfilePage` | `Customer` | `GET /api/customers/me`, `PUT /api/customers/me` | Client personal details, income & risk suitability settings |
 | `/agent/dashboard` | `AgentDashboardPage` | `SupportAgent`, `Admin` | `GET /api/tickets/stats`, `GET /api/tickets` | Agent operational desk: triage metrics, priority charts, unassigned queue |
 | `/agent/tickets` | `AgentTicketsQueuePage` | `SupportAgent`, `Admin` | `GET /api/tickets`, `POST /api/tickets/{id}/claim` | Filterable queue (Status, Priority, Category, Mine vs Unassigned) |
-| `/agent/tickets/:id` | `AgentTicketDetailPage` | `SupportAgent`, `Admin` | `GET /api/tickets/{id}`, `GET /api/tickets/{id}/customer-context`, `POST /api/tickets/{id}/messages`, `PATCH status`, `PATCH priority` | 2-column workspace: communication history & Customer Context Panel |
+| `/agent/tickets/:id` | `AgentTicketDetailPage` | `SupportAgent`, `Admin` | `GET /api/tickets/{id}`, `GET /api/tickets/{id}/customer-context`, `POST /api/tickets/{id}/messages`, `PATCH status`, `PATCH priority`, `POST /api/tickets/{id}/ai/analyze`, `GET /api/tickets/{id}/ai/analysis`, `POST /api/tickets/{id}/ai/suggest-reply`, `POST /api/tickets/{id}/ai/apply-category` | 2-column workspace: communication history, Customer Context Panel, & AI Copilot Assistant Dock |
 | `/admin/dashboard` | `AdminDashboardPage` | `Admin` | `GET /api/admin/metrics`, `GET /api/admin/agents` | Executive oversight: enterprise KPIs, SLA monitoring, agent workloads |
 | `/admin/tickets` | `AdminTicketsPage` | `Admin` | `GET /api/tickets`, `GET /api/admin/agents`, `PUT /api/tickets/{id}/assign` | Global ticket register with administrative reassignment modal |
 | `/admin/agents` | `AdminAgentsPage` | `Admin` | `GET /api/admin/agents` | Support staff directory, case allocations, workload health ratings |

@@ -286,4 +286,70 @@ To verify strict security boundaries:
 4. Run curl commands with a customer JWT token against `/api/admin/metrics` or `/api/tickets/{id}/claim`:
    - Returns **HTTP 403 Forbidden**, verifying that authorization is enforced on the backend, not solely in the browser.
 
+---
+
+### 8.5 AI-Powered Support Assistant Demonstration (Phase 5)
+
+Phase 5 equips banking support agents with an intelligent AI Copilot docked directly inside the ticket workspace (`/agent/tickets/:id`).
+
+#### 1. Configuring the LLM Provider
+The AI Copilot connects to any OpenAI or Azure OpenAI compatible endpoint:
+```bash
+# In your terminal before starting the backend:
+export AI__ApiKey="sk-..."
+export AI__Model="gpt-4o-mini"
+# Optional (defaults to OpenAI API):
+export AI__Endpoint="https://api.openai.com/v1"
+```
+Or in `backend/BankingPortal.API/appsettings.Development.json`:
+```json
+{
+  "AI": {
+    "Provider": "OpenAI",
+    "ApiKey": "sk-...",
+    "Model": "gpt-4o-mini",
+    "Endpoint": "https://api.openai.com/v1",
+    "TimeoutSeconds": 45
+  }
+}
+```
+
+#### 2. Unconfigured Provider Guardrails
+If no API key is set:
+1. Navigate to `/agent/tickets/:id` as Agent Marcus.
+2. The **AI Intelligence Assistant** dock renders a blue guidance banner:
+   > *"AI Copilot Configuration Required: Please configure `AI:ApiKey` (or environment variable `AI__ApiKey`) in the backend to activate real-time LLM features."*
+3. The application gracefully disables AI analysis without displaying fabricated mock data or hallucinated predictions.
+
+#### 3. Live AI Copilot Journey (With Configured Key)
+1. **Trigger AI Analysis:**
+   - In the AI Intelligence Assistant dock, click **Run Analysis** (or **Refresh**).
+   - The button shows an animated spinner and executes `POST /api/tickets/{id}/ai/analyze`.
+2. **Review Summarization:**
+   - On the **Overview** tab, review the structured summary:
+     - **Main Concern:** High-level executive synthesis of the customer's request.
+     - **Key Facts:** Important context (application numbers, wealth tier, dates).
+     - **Actions Taken:** Prior steps logged in the ticket.
+     - **Unresolved Issues:** Outstanding questions requiring resolution.
+3. **Sentiment & Urgency Scoring:**
+   - Switch to the **Sentiment** tab.
+   - View sentiment classification (*Positive*, *Neutral*, *Negative*, *Urgent/Distressed*), confidence meter (0-100%), and reasoning.
+   - Note: The ticket's priority is **never** automatically changed, honoring human-in-the-loop governance.
+4. **Intent & Category Recommendations:**
+   - Switch to the **Intent & Category** tab.
+   - Inspect detected customer intent and recommended ticket category.
+   - Click **Accept & Apply Category** to update the ticket category via `POST /api/tickets/{id}/ai/apply-category`. The ticket header reflects the change immediately.
+5. **Contextual Suggested Replies:**
+   - Switch to the **Suggested Replies** tab.
+   - Explore three pre-drafted replies:
+     - **Concise:** Fast, bullet-pointed or 1-2 sentence response.
+     - **Professional:** Formal, empathetic wealth management response.
+     - **Detailed:** Comprehensive, policy-informed breakdown.
+   - Click **Insert into Composer** to copy into the reply box for further agent editing.
+   - Alternatively, edit directly in the modal and click **Review & Send Reply**.
+6. **Next-Best Action Checklist:**
+   - Switch to the **Next Best Action** tab.
+   - Review advisory recommended actions categorized by urgency (*High*, *Medium*, *Low*).
+
+
 

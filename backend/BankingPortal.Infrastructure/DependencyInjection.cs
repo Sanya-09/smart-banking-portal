@@ -1,5 +1,7 @@
 using System.Text;
 using BankingPortal.Application.Common.Interfaces;
+using BankingPortal.Infrastructure.AI;
+using BankingPortal.Infrastructure.Configuration;
 using BankingPortal.Infrastructure.Persistence;
 using BankingPortal.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -63,6 +65,10 @@ public static class DependencyInjection
             options.AddPolicy("RequireAgentRole", policy => policy.RequireRole("SupportAgent", "Admin"));
             options.AddPolicy("RequireAdminRole", policy => policy.RequireRole("Admin"));
         });
+
+        // AI Assistant LLM Provider Configuration
+        services.Configure<AiSettings>(configuration.GetSection(AiSettings.SectionName));
+        services.AddHttpClient<ILlmProvider, OpenAiCompatibleLlmProvider>();
 
         return services;
     }
