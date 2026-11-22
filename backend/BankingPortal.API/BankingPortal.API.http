@@ -1,0 +1,6 @@
+@BankingPortal.API_HostAddress = http://localhost:5069
+
+GET {{BankingPortal.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

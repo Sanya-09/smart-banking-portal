@@ -1,0 +1,289 @@
+# End-to-End Demonstration & Setup Guide
+## Smart Banking Portal with AI-Powered Customer Support
+### Wealth Management (WM) Pre-Joining Assessment
+
+---
+
+## 1. Quick Verification & Live Server Status
+
+The application foundation, live Microsoft SQL Server database, and Phase 2 backend capabilities are currently active and listening:
+
+| Service | Local URL / Port | Status | Description |
+| :--- | :--- | :--- | :--- |
+| **SQL Server** | `localhost:1433` | **Running** (Docker: `sqlserver`) | Microsoft Azure SQL Edge Engine |
+| **Backend API** | `http://localhost:5000` | **Running** (Kestrel) | ASP.NET Core 8 Web API |
+| **Swagger UI** | `http://localhost:5000/swagger` | **Running** (200 OK) | Interactive OpenAPI 3.0 testing dashboard |
+| **Health Check** | `http://localhost:5000/health` | **Running** (200 OK) | Returns `Healthy` |
+| **Frontend Client** | `http://localhost:3000` | **Running** (Vite) | React + TypeScript + Tailwind SPA |
+
+---
+
+## 2. Prerequisites & Local Environment
+
+- **.NET SDK:** `.NET 8.0 SDK` (Tested with version 8.0.428 on macOS arm64)
+- **Node.js:** `v20.x` or later (Tested with Node v24.21.0, npm 11.19.0)
+- **Docker / Colima:** Colima VM runtime with Docker CLI (ARM64-native `mcr.microsoft.com/azure-sql-edge:latest`)
+
+---
+
+## 3. Database Setup & Migrations (SQL Server)
+
+### 3.1 Local SQL Server via Docker
+If starting a fresh environment:
+```bash
+# 1. Start SQL Server container on port 1433
+docker run -d --name sqlserver -p 1433:1433 \
+  -e "ACCEPT_EULA=Y" \
+  -e "MSSQL_SA_PASSWORD=YourStrongPasswordHere!123" \
+  mcr.microsoft.com/azure-sql-edge:latest
+
+# 2. Check port connectivity
+nc -zv localhost 1433
+```
+
+### 3.2 Running Migrations
+To apply the EF Core migrations against SQL Server:
+```bash
+cd backend
+dotnet dotnet-ef database update --project BankingPortal.Infrastructure --startup-project BankingPortal.API
+```
+Alternatively, apply the pre-generated idempotent SQL script:
+```bash
+sqlcmd -S localhost,1433 -U sa -P "YourStrongPasswordHere!123" -i docs/migrations.sql
+```
+
+> [!NOTE]
+> The backend application automatically runs `BankingDbContextInitialiser` on startup. If the database does not exist, it applies pending migrations and seeds 4 wealth management banking products (`WM-ADVISORY-PREMIER`, `WM-FIXED-DEP-12M`, `WM-GROWTH-ESG`, `WM-CREDIT-LINE`).
+
+---
+
+## 4. Automated Verification Scripts
+
+### 4.1 End-to-End Live API & Database Test Script
+Execute the comprehensive Python verification script against the live backend and SQL Server:
+```bash
+python3 backend/verify_live_api.py
+```
+This script exercises:
+1. Health check verification (`GET /health`)
+2. Customer registration (`sarah.jenkins@example.com`)
+3. Customer login and JWT access/refresh token generation
+4. Bad credential rejection (HTTP 401 Unauthorized)
+5. Customer profile retrieval and update (`GET /api/customers/me`, `PUT /api/customers/me`)
+6. Seeded product retrieval (`GET /api/products`)
+7. Wealth product application submission (`POST /api/applications`)
+8. Customer application retrieval (`GET /api/applications`)
+9. Support ticket creation with initial message (`POST /api/tickets`)
+10. Ticket retrieval and follow-up message posting (`GET /api/tickets/{id}`, `POST /api/tickets/{id}/messages`)
+11. Refresh token rotation (`POST /api/auth/refresh`)
+12. Multi-tenant customer data isolation: Bob Miller registering and receiving HTTP 403 Forbidden when attempting to access Sarah's application or ticket.
+
+---
+
+## 5. Manual Testing Implemented APIs (Step-by-Step)
+
+You can execute these requests using `curl` or directly via the interactive Swagger UI at `http://localhost:5000/swagger`.
+
+### Step 1: Check System Health
+```bash
+curl -i http://localhost:5000/health
+# Returns HTTP 200 OK "Healthy"
+```
+
+### Step 2: Register New Customer
+```bash
+curl -X POST http://localhost:5000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "sarah.jenkins@example.com",
+    "password": "Password123!",
+    "fullName": "Sarah Jenkins",
+    "phoneNumber": "+1-555-0199"
+  }'
+```
+
+### Step 3: Login & Obtain JWT Token
+```bash
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "sarah.jenkins@example.com",
+    "password": "Password123!"
+  }'
+```
+*Note the `token` and `refreshToken` in the response.*
+
+### Step 4: Access Protected Profile (Requires Token)
+```bash
+export TOKEN="<paste-token-here>"
+
+curl -X GET http://localhost:5000/api/customers/me \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### Step 5: Browse Wealth Products
+```bash
+curl -X GET http://localhost:5000/api/products
+```
+
+### Step 6: Submit Product Application
+```bash
+curl -X POST http://localhost:5000/api/applications \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "productId": "dad36b81-6e6e-4540-9c75-ba825c9b5961",
+    "requestedAmount": 150000.00
+  }'
+```
+
+### Step 7: Raise Support Ticket
+```bash
+curl -X POST http://localhost:5000/api/tickets \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "subject": "Question regarding advisory onboarding timeline",
+    "category": "WealthAdvisory",
+    "priority": 1,
+    "initialMessage": "Hello, I submitted my application and would like to schedule an onboarding call."
+  }'
+```
+
+### Step 8: Rotate Refresh Token
+```bash
+curl -X POST http://localhost:5000/api/auth/refresh \
+  -H "Content-Type: application/json" \
+  -d '{
+    "refreshToken": "<refresh-token-from-step-3>"
+  }'
+```
+
+---
+
+## 6. Automated Test Suite Execution
+
+Run the complete automated test suite (including live SQL Server schema tests):
+```bash
+cd backend
+dotnet test BankingPortal.Tests/BankingPortal.Tests.csproj -m:1
+```
+**Results:** **14 Passed, 0 Failed, 0 Skipped** (All security, auth, application, tenant isolation, and live SQL Server schema tests pass).
+
+---
+
+## 7. Interactive Web UI Testing Guide (Customer Portal)
+
+You can explore the full customer journey directly in your web browser:
+
+1. **Launch Browser:** Open `http://localhost:3000`
+2. **Client Sign In:**
+   - URL: `http://localhost:3000/login`
+   - Verified Client Accounts:
+     - `alex.morris@wealthclient.com` (Registered in Phase 3 QA with submitted application `APP-20261121-021EF1`, ticket `TCK-20261121-914340`, and Aggressive risk profile)
+     - `sarah.jenkins@example.com` (Verified Phase 2/3 account)
+   - Or click **Register client profile** (`http://localhost:3000/register`) to onboard any fresh customer account.
+3. **Portfolio Dashboard (`/dashboard`):**
+   - Review personalized greeting, profile completion meter, KYC compliance badge, and submitted applications count.
+   - Inspect recent applications and advisory inquiries pulled directly from SQL Server.
+4. **Explore Wealth Products (`/products`):**
+   - Browse 4 institutional banking products (`WM-ADVISORY-PREMIER`, `WM-FIXED-DEP-12M`, `WM-GROWTH-ESG`, `WM-CREDIT-LINE`).
+   - Filter by category tab (*All Portfolios*, *Wealth Advisory*, *Fixed Term Deposits*, *Sustainable Equities*, *Secured Lending*).
+   - Click **Product Details** to open the full terms and APY specification modal.
+   - Click **Apply Now** on any product card.
+5. **Submit Product Application (`/applications/new`):**
+   - Product is preselected; enter capital allocation (validates minimum deposit threshold).
+   - Select primary objective and source of funds.
+   - Click **Proceed to Review & Acknowledgement**.
+   - Check legal disclosure checkbox and click **Submit Application to Underwriting**.
+6. **Track Applications (`/applications` and `/applications/:id`):**
+   - View newly submitted application with reference number `APP-YYYYMMDD-XXXXXX`.
+   - Click to inspect the 4-stage visual underwriting progression pipeline.
+7. **KYC Document Compliance (`/kyc`):**
+   - Review registered compliance documents and verification tiers.
+   - Click **Register KYC Document** to record document classification and metadata.
+8. **Support & Advisory Inquiries (`/tickets` and `/tickets/:id`):**
+   - Review existing support tickets or click **Create Support Ticket**.
+   - Click into a ticket thread to view chronological messages and submit a customer reply.
+9. **Manage Client Profile (`/profile`):**
+   - Update address, occupation, annual income, and risk tolerance profile (*Conservative*, *Moderate*, *Aggressive*).
+   - Click **Save Profile Changes** to persist to SQL Server.
+
+---
+
+## 8. Agent & Admin Interactive Testing Guide (Phase 4)
+
+Phase 4 implements dedicated role-based portals for Support Agents and Executive Administrators, with backend-enforced authorization and real-time SQL Server persistence.
+
+### 8.1 Demo Credentials
+
+| Role | Name | Email | Password | Home Portal |
+| :--- | :--- | :--- | :--- | :--- |
+| **Support Agent** | Marcus Vance | `agent.marcus@smartbank.internal` | `AgentPassword123!` | `/agent/dashboard` |
+| **Executive Admin** | Elena Rostova | `admin.elena@smartbank.internal` | `AdminPassword123!` | `/admin/dashboard` |
+| **Wealth Client** | Sarah Jenkins | `sarah.jenkins@example.com` | `Password123!` | `/dashboard` |
+| **Wealth Client** | Alex Morris | `alex.morris@wealthclient.com` | `SecurePassword123!` | `/dashboard` |
+
+> [!TIP]
+> On the sign-in page (`http://localhost:3000/login`), use the 1-click **Quick Demo Fill** buttons (`Customer`, `Agent Marcus`, `Admin Elena`) to instantly populate credentials.
+
+### 8.2 Agent Workflow Demonstration
+
+1. **Sign In as Agent:**
+   - Click **Agent Marcus** and submit.
+   - Redirects to `/agent/dashboard`.
+2. **Inspect Agent Dashboard (`/agent/dashboard`):**
+   - Triage counter tiles: *Assigned to Me*, *Unassigned Queue*, *High/Critical Priority*, *Open*, *In Progress*, *Resolved*.
+   - Priority and Category breakdown progress bars.
+   - Triage Queue table with quick **Claim** and **Open** actions.
+3. **Explore Ticket Queue (`/agent/tickets`):**
+   - Switch between triage tabs: *All Tickets*, *Assigned to Me*, *Unassigned Queue*.
+   - Filter by status dropdown (*Open*, *In Progress*, *Pending Customer*, *Resolved*, *Closed*).
+   - Filter by priority dropdown (*Low*, *Medium*, *High*, *Critical*).
+   - Filter by category dropdown.
+   - Search across ticket numbers, subjects, customer names, or agent names.
+4. **Inspect Ticket Detail & Customer Context Panel (`/agent/tickets/:id`):**
+   - Click **Open** on any ticket (e.g. `TCK-20261121-914340`).
+   - Observe the **2-Column Split Workspace**:
+     - **Left Column:** Full chronological communication thread between client and support agents. Includes live Status and Priority editors and the **Compose Agent Response** box.
+     - **Right Column (Customer Context Panel):**
+       - **Client Profile & Wealth Attributes:** Risk tolerance tier, reported annual income, occupation, and verified KYC status.
+       - **Active Banking Applications:** All wealth product applications on file for this client with live statuses and requested amounts.
+       - **KYC Compliance Records:** Uploaded compliance documents with verification timestamps.
+       - **Prior Support Tickets:** Previous inquiries filed by this customer.
+       - **Phase 5 AI Docking Anchor:** Clearly marks where conversational summarization, sentiment analysis, and next-best actions will integrate.
+5. **Execute Agent Actions:**
+   - Change ticket status from *Open* to *In Progress* via the top header dropdown (persisted to SQL Server via `PATCH /api/tickets/{id}/status`).
+   - Change priority to *High* (persisted via `PATCH /api/tickets/{id}/priority`).
+   - Type an agent reply (e.g. *"Hello Alex, our wealth advisory desk has received your request and is reviewing your portfolio rebalancing."*) and click **Send Response**.
+   - Notice the message appears instantly in the conversation thread with a `SupportAgent` badge.
+
+### 8.3 Administrator Workflow Demonstration
+
+1. **Sign In as Admin:**
+   - Click **Admin Elena** on the login page and submit.
+   - Redirects to `/admin/dashboard`.
+2. **Inspect Executive Oversight (`/admin/dashboard`):**
+   - System KPIs: *Total System Tickets*, *Awaiting Allocation*, *Escalated Cases*, *Open & In Progress*, *Resolved Cases*, and *Staff Count*.
+   - System-wide priority and category distributions.
+   - Support Staff Workload summary table with workload health status badges (*Optimal*, *Moderate*, *High Load*).
+3. **Manage Global Tickets & Reassignment (`/admin/tickets`):**
+   - Access global ticket directory across all clients and agents.
+   - Click **Reassign** on any ticket row to open the **Reassign Support Ticket Modal**.
+   - Select a target agent from the dropdown (e.g. *Marcus Vance (SupportAgent)*).
+   - Click **Confirm Assignment** (persisted via `PUT /api/tickets/{id}/assign`).
+   - Confirm the assigned agent column updates immediately.
+4. **Staff Directory & Resource Balancing (`/admin/agents`):**
+   - View staff cards displaying Total Active Tickets, Total Resolved Cases, and individual staff member profiles.
+   - Review individual agent load balance ratings.
+
+### 8.4 Role-Based Security & Authorization Isolation
+
+To verify strict security boundaries:
+1. Sign in as Customer (`sarah.jenkins@example.com`).
+2. Attempt to manually navigate to `http://localhost:3000/agent/dashboard` or `http://localhost:3000/admin/dashboard`.
+3. Notice that `ProtectedRoute` blocks unauthorized access and redirects the customer back to `/dashboard`.
+4. Run curl commands with a customer JWT token against `/api/admin/metrics` or `/api/tickets/{id}/claim`:
+   - Returns **HTTP 403 Forbidden**, verifying that authorization is enforced on the backend, not solely in the browser.
+
+
