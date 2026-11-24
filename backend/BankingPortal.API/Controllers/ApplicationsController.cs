@@ -45,4 +45,24 @@ public class ApplicationsController : ApiControllerBase
         var application = await _applicationService.GetApplicationByIdAsync(id, CurrentUserId, CurrentUserRole, ct);
         return Ok(application);
     }
+
+    /// <summary>
+    /// Reviews a banking product application (UnderReview, Approved, Rejected) with review notes.
+    /// Restricted exclusively to SupportAgents and Admins.
+    /// </summary>
+    [HttpPatch("{id:guid}/review")]
+    [Authorize(Roles = "SupportAgent,Admin")]
+    [ProducesResponseType(typeof(ApplicationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ReviewApplication(
+        Guid id,
+        [FromBody] ReviewApplicationRequest request,
+        CancellationToken ct)
+    {
+        var application = await _applicationService.ReviewApplicationAsync(id, CurrentUserId, CurrentUserRole, request, ct);
+        return Ok(application);
+    }
 }

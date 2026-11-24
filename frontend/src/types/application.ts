@@ -19,3 +19,8 @@ export interface CreateApplicationRequest {
   productId: string;
   requestedAmount: number;
 }
+
+export interface ReviewApplicationRequest {
+  status: ApplicationStatus;
+  reviewNotes?: string;
+}

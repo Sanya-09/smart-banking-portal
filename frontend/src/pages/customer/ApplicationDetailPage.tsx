@@ -1,27 +1,64 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { applicationsApi } from '../../api/applications';
-import { ApplicationResponse } from '../../types/application';
+import { ApplicationResponse, ApplicationStatus } from '../../types/application';
+import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDate, getApplicationStatusMeta } from '../../utils/formatters';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Spinner } from '../../components/common/Spinner';
 import { Alert } from '../../components/common/Alert';
+import { Select } from '../../components/common/Select';
 import {
   ArrowLeft,
   CheckCircle2,
   ShieldCheck,
   Headphones,
+  FileCheck,
 } from 'lucide-react';
 
 export const ApplicationDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
 
   const [application, setApplication] = useState<ApplicationResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Review state for SupportAgent / Admin
+  const [reviewStatus, setReviewStatus] = useState<ApplicationStatus>(5); // Default to Approved
+  const [reviewNotes, setReviewNotes] = useState<string>('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState<boolean>(false);
+  const [reviewSuccess, setReviewSuccess] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
+  const isStaff = user?.role === 'SupportAgent' || user?.role === 'Admin';
+
+  const handleReviewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id) return;
+    if (reviewStatus === 6 && !reviewNotes.trim()) {
+      setReviewError('Review notes are required when declining an application.');
+      return;
+    }
+    setIsSubmittingReview(true);
+    setReviewError(null);
+    setReviewSuccess(null);
+    try {
+      const updated = await applicationsApi.reviewApplication(id, {
+        status: Number(reviewStatus) as ApplicationStatus,
+        reviewNotes: reviewNotes.trim() || undefined,
+      });
+      setApplication(updated);
+      setReviewSuccess(`Application successfully marked as ${getApplicationStatusMeta(updated.status).label}.`);
+    } catch (err: any) {
+      setReviewError(err.response?.data?.message || 'Failed to update application review.');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
 
   const successNotice = (location.state as { submittedSuccessMessage?: string })
     ?.submittedSuccessMessage;
@@ -217,6 +254,71 @@ export const ApplicationDetailPage: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Staff Review Panel */}
+      {isStaff && (
+        <Card title="Staff Underwriting Decision">
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              As an authorized banking officer, you can evaluate this application, request KYC documents, or approve/decline the request.
+            </p>
+
+            {reviewSuccess && (
+              <Alert type="success" message={reviewSuccess} />
+            )}
+            {reviewError && (
+              <Alert type="error" message={reviewError} />
+            )}
+
+            <form onSubmit={handleReviewSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Select
+                  label="Decision Status"
+                  value={reviewStatus}
+                  onChange={(e) => setReviewStatus(Number(e.target.value) as ApplicationStatus)}
+                  options={[
+                    { value: 3, label: '3 - Under Review' },
+                    { value: 4, label: '4 - KYC Pending' },
+                    { value: 5, label: '5 - Approved' },
+                    { value: 6, label: '6 - Rejected' },
+                  ]}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Underwriting / Review Notes {reviewStatus === 6 && <span className="text-rose-500">*</span>}
+                </label>
+                <textarea
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-md transition-colors focus:outline-none focus:ring-1 focus:border-[#163A5F] focus:ring-[#163A5F] text-slate-900"
+                  rows={3}
+                  placeholder={
+                    reviewStatus === 6
+                      ? 'Specify the required reason for application rejection...'
+                      : 'Optional review notes or compliance instructions...'
+                  }
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  required={reviewStatus === 6}
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={isSubmittingReview}
+                  icon={<FileCheck className="w-4 h-4" />}
+                >
+                  Submit Underwriting Decision
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Card>
+      )}
 
       {/* KYC Prompt Banner if KYC Pending */}
       <div className="bg-purple-50/70 border border-purple-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

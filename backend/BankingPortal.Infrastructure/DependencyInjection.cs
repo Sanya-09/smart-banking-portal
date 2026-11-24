@@ -1,13 +1,17 @@
 using System.Text;
+using Amazon;
+using Amazon.S3;
 using BankingPortal.Application.Common.Interfaces;
 using BankingPortal.Infrastructure.AI;
 using BankingPortal.Infrastructure.Configuration;
 using BankingPortal.Infrastructure.Persistence;
 using BankingPortal.Infrastructure.Security;
+using BankingPortal.Infrastructure.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BankingPortal.Infrastructure;
@@ -69,6 +73,22 @@ public static class DependencyInjection
         // AI Assistant LLM Provider Configuration
         services.Configure<AiSettings>(configuration.GetSection(AiSettings.SectionName));
         services.AddHttpClient<ILlmProvider, OpenAiCompatibleLlmProvider>();
+
+        // AWS S3 Storage Provider Configuration
+        services.Configure<AwsSettings>(configuration.GetSection(AwsSettings.SectionName));
+        services.AddSingleton<IAmazonS3>(sp =>
+        {
+            var awsSettings = sp.GetRequiredService<IOptions<AwsSettings>>().Value;
+            var region = RegionEndpoint.GetBySystemName(awsSettings.Region);
+            var config = new AmazonS3Config
+            {
+                RegionEndpoint = region,
+                Timeout = TimeSpan.FromSeconds(30),
+                MaxErrorRetry = 3
+            };
+            return new AmazonS3Client(config);
+        });
+        services.AddScoped<IFileStorageService, S3StorageService>();
 
         return services;
     }

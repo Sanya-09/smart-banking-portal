@@ -73,10 +73,20 @@ export const AppRoutes: React.FC = () => {
         <Route path="/applications" element={<ApplicationsListPage />} />
         <Route path="/applications/new" element={<ApplicationFlowPage />} />
         <Route path="/applications/:id" element={<ApplicationDetailPage />} />
-        <Route path="/kyc" element={<KycPage />} />
         <Route path="/tickets" element={<TicketsListPage />} />
         <Route path="/tickets/:id" element={<TicketDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
+      </Route>
+
+      {/* Protected Shared KYC & Compliance Route */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={['Customer', 'SupportAgent', 'Admin']}>
+            <CustomerLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/kyc" element={<KycPage />} />
       </Route>
 
       {/* Protected Agent Routes (Accessible by SupportAgent and Admin) */}
@@ -90,6 +100,8 @@ export const AppRoutes: React.FC = () => {
         <Route path="/agent/dashboard" element={<AgentDashboardPage />} />
         <Route path="/agent/tickets" element={<AgentTicketsQueuePage />} />
         <Route path="/agent/tickets/:id" element={<AgentTicketDetailPage />} />
+        <Route path="/agent/applications/:id" element={<ApplicationDetailPage />} />
+        <Route path="/agent/kyc" element={<KycPage />} />
       </Route>
 
       {/* Protected Admin Routes (Accessible exclusively by Admin) */}
@@ -103,6 +115,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/admin/tickets" element={<AdminTicketsPage />} />
         <Route path="/admin/agents" element={<AdminAgentsPage />} />
+        <Route path="/admin/kyc" element={<KycPage />} />
       </Route>
 
       {/* Fallback 404 */}

@@ -23,3 +23,15 @@ export interface RegisterKycMetadataRequest {
   contentType: string;
   fileSizeBytes: number;
 }
+
+export interface ReviewKycDocumentRequest {
+  status: KycDocumentStatus;
+  rejectionReason?: string;
+}
+
+export interface PresignedDownloadUrlResponse {
+  documentId: string;
+  downloadUrl: string;
+  originalFileName: string;
+  expiresInMinutes: number;
+}

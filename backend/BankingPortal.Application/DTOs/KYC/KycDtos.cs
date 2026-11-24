@@ -25,3 +25,35 @@ public record KycDocumentResponse(
     DateTime UploadedAt,
     DateTime? VerifiedAt
 );
+
+public record PresignedUploadUrlRequest(
+    Guid? ApplicationId,
+    [Required][MaxLength(50)] string DocumentType,
+    [Required][MaxLength(255)] string OriginalFileName,
+    [Required][MaxLength(100)] string ContentType,
+    long FileSizeBytes
+);
+
+public record PresignedUploadUrlResponse(
+    Guid DocumentId,
+    string UploadUrl,
+    string ObjectKey,
+    int ExpiresInMinutes,
+    string HttpMethod = "PUT"
+);
+
+public record ConfirmKycUploadRequest(
+    Guid DocumentId
+);
+
+public record PresignedDownloadUrlResponse(
+    Guid DocumentId,
+    string DownloadUrl,
+    string OriginalFileName,
+    int ExpiresInMinutes
+);
+
+public record ReviewKycDocumentRequest(
+    [Required] KycDocumentStatus Status,
+    [MaxLength(500)] string? RejectionReason
+);

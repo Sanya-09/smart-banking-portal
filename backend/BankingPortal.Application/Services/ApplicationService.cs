@@ -13,6 +13,7 @@ public interface IApplicationService
     Task<ApplicationResponse> CreateApplicationAsync(Guid customerId, CreateApplicationRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<ApplicationResponse>> GetApplicationsAsync(Guid currentUserId, string role, CancellationToken ct = default);
     Task<ApplicationResponse> GetApplicationByIdAsync(Guid id, Guid currentUserId, string role, CancellationToken ct = default);
+    Task<ApplicationResponse> ReviewApplicationAsync(Guid id, Guid agentId, string role, ReviewApplicationRequest request, CancellationToken ct = default);
 }
 
 public class ApplicationService : IApplicationService
@@ -135,6 +136,73 @@ public class ApplicationService : IApplicationService
         {
             throw new ForbiddenException("You are not authorized to view this application.");
         }
+
+        return new ApplicationResponse(
+            application.Id,
+            application.CustomerId,
+            application.ProductId,
+            application.Product.Code,
+            application.Product.Name,
+            application.ApplicationNumber,
+            application.RequestedAmount,
+            application.Status,
+            application.ReviewNotes,
+            application.SubmittedAt,
+            application.DecisionAt
+        );
+    }
+
+    public async Task<ApplicationResponse> ReviewApplicationAsync(
+        Guid id,
+        Guid agentId,
+        string role,
+        ReviewApplicationRequest request,
+        CancellationToken ct = default)
+    {
+        if (role != UserRole.SupportAgent.ToString() && role != UserRole.Admin.ToString())
+        {
+            throw new ForbiddenException("Only support agents and administrators can review applications.");
+        }
+
+        var application = await _context.Applications
+            .Include(a => a.Product)
+            .SingleOrDefaultAsync(a => a.Id == id, ct);
+
+        if (application == null)
+        {
+            throw new NotFoundException("Application", id);
+        }
+
+        if (request.Status != ApplicationStatus.Approved &&
+            request.Status != ApplicationStatus.Rejected &&
+            request.Status != ApplicationStatus.UnderReview &&
+            request.Status != ApplicationStatus.KYC_Pending)
+        {
+            throw new ValidationException("Application status must be UnderReview, KYC_Pending, Approved, or Rejected.");
+        }
+
+        if (request.Status == ApplicationStatus.Rejected && string.IsNullOrWhiteSpace(request.ReviewNotes))
+        {
+            throw new ValidationException("Review notes are required when rejecting an application.");
+        }
+
+        application.Status = request.Status;
+        application.ReviewNotes = string.IsNullOrWhiteSpace(request.ReviewNotes) ? null : request.ReviewNotes.Trim();
+        application.ReviewedByAgentId = agentId;
+        application.DecisionAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            UserId = agentId,
+            Action = $"Application_{request.Status}",
+            EntityName = "Application",
+            EntityId = application.Id.ToString(),
+            Timestamp = DateTime.UtcNow,
+            Details = $"Application {application.ApplicationNumber} updated to {request.Status} by user {agentId} ({role}). Notes: {application.ReviewNotes}"
+        });
+
+        await _context.SaveChangesAsync(ct);
 
         return new ApplicationResponse(
             application.Id,

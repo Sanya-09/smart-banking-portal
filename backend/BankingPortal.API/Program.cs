@@ -8,6 +8,23 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Ensure default listening port is 5001 locally to prevent conflicts with macOS AirPlay / ControlCenter (port 5000)
+var urls = builder.Configuration["urls"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+var customPort = Environment.GetEnvironmentVariable("PORT");
+
+if (!string.IsNullOrWhiteSpace(customPort))
+{
+    builder.WebHost.UseUrls($"http://*:{customPort}");
+}
+else if (!string.IsNullOrWhiteSpace(urls))
+{
+    builder.WebHost.UseUrls(urls);
+}
+else
+{
+    builder.WebHost.UseUrls("http://localhost:5001");
+}
+
 // Register Clean Architecture layers
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -19,20 +36,37 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 
-// Configure CORS
+// Configure CORS (configurable via appsettings.json or CORS_ALLOWED_ORIGINS environment variable)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("BankingPortalCors", policy =>
     {
-        policy.WithOrigins(
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173"
-        )
-        .AllowAnyHeader()
-        .AllowAnyMethod()
-        .AllowCredentials();
+        var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+        var envOrigins = Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS")?
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var origins = (configuredOrigins ?? Array.Empty<string>())
+            .Concat(envOrigins ?? Array.Empty<string>())
+            .Distinct()
+            .ToArray();
+
+        if (origins.Length == 0)
+        {
+            origins = new[]
+            {
+                "http://localhost:3000",
+                "http://127.0.0.1:3000",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                "http://localhost:80",
+                "http://localhost"
+            };
+        }
+
+        policy.WithOrigins(origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
 

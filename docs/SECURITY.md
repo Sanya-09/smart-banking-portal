@@ -141,3 +141,45 @@ Phase 5 implements defense-in-depth security standards specifically tailored for
 - Invocations by `Customer` role return HTTP 403 Forbidden.
 - Non-authenticated requests return HTTP 401 Unauthorized.
 - Audit records are stored in `Audit_Logs` for all AI analysis requests and category modifications.
+
+---
+
+## 8. AWS S3 KYC Document Storage Security (Phase 6)
+
+Phase 6 implements strict cloud security controls for compliance identity document storage in AWS S3:
+
+### 1. Bucket Security & Encryption at Rest
+- **Private Bucket:** S3 bucket `smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an` has **Block Public Access enabled** across all four settings (BlockPublicAcls, IgnorePublicAcls, BlockPublicPolicy, RestrictPublicBuckets). No object can ever be accessed without authenticated IAM or pre-signed authorization.
+- **Server-Side Encryption:** Configured with SSE-S3 (`AES256`) encryption at rest on all uploaded objects.
+- **Versioning:** S3 bucket versioning is enabled to protect compliance records against accidental deletion or overwrite.
+- **Ownership:** Bucket owner enforced (Object Ownership) disabling S3 ACLs and ensuring bucket owner retains exclusive control.
+
+### 2. Multi-Layer File Validation & Content Inspection
+Before any document is uploaded or persisted:
+- **Extension Whitelist:** Strictly restricted to `.pdf`, `.jpg`, `.jpeg`, and `.png`. Executable files (`.exe`, `.sh`, `.bat`), web payloads (`.html`, `.js`, `.php`), and archives (`.zip`, `.tar`) are rejected immediately with HTTP 400 Bad Request.
+- **MIME Type Validation:** Whitelisted to `application/pdf`, `image/jpeg`, and `image/png`.
+- **Strict Size Bounds:** Maximum file size capped at 10MB (10,485,760 bytes). Files exceeding 10MB are rejected.
+- **Binary Magic-Byte Inspection:** Inspects the first 16 bytes of the stream:
+  - PDF: Must begin with `%PDF` (`0x25, 0x50, 0x44, 0x46`).
+  - JPEG: Must begin with `0xFF, 0xD8, 0xFF`.
+  - PNG: Must begin with `0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A`.
+  - Spoofed files (e.g. an executable renamed to `.pdf`) fail magic-byte verification with HTTP 400 Bad Request.
+
+### 3. Non-Guessable Structured Object Keys
+- S3 object keys are generated programmatically using cryptographic GUIDs:
+  `kyc/{customerId:D}/{documentId:N}_{randomGuid:N}.{extension}`
+- Client-supplied file paths, directory traversal sequences (`../`), or original filenames are never used as S3 object keys.
+- Customer tenant partitioning is maintained at the root prefix (`kyc/{customerId}/`).
+
+### 4. Temporary Pre-Signed URLs & Download Protection
+- Pre-signed upload and download URLs are signed with AWS SigV4 and expire strictly in **15 minutes** (900 seconds).
+- Pre-signed download URLs enforce `response-content-disposition=attachment; filename="{originalFileName}"`, preventing browsers from inline-executing untrusted content.
+- Pre-signed URLs are generated dynamically upon authenticated request and never stored in the database.
+
+### 5. Tenant Isolation & Administrative Guardrails
+- **Customer Isolation:** Customers can only generate upload/download URLs and view documents where `document.CustomerId == CurrentUserId`. Cross-tenant attempts return HTTP 403 Forbidden.
+- **Immutability of Verified Compliance:** Customers cannot delete documents once their status transitions to `Verified`.
+- **Agent Restriction:** SupportAgents have read-only access to inspect documents for compliance verification; they cannot delete compliance documents (returns HTTP 403 Forbidden).
+- **Admin Oversight:** Only Administrators can permanently remove compliance records and S3 objects for GDPR/right-to-be-forgotten compliance.
+- **Audit Trails:** All S3 document uploads, pre-signed URL generations, and deletions are recorded in the immutable `Audit_Logs` table in SQL Server.
+

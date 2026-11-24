@@ -1,11 +1,13 @@
 # Smart Banking Portal with AI-Powered Customer Support
 ### Wealth Management (WM) Pre-Joining Assessment
 
-[![Phase](https://img.shields.io/badge/Phase-5%20AI%20Support%20Copilot-success.svg)](#current-development-phase)
+[![Phase](https://img.shields.io/badge/Phase-7%20Containerization%20%26%20Deployment-success.svg)](#current-development-phase)
 [![Frontend](https://img.shields.io/badge/Frontend-React%20%7C%20TypeScript%20%7C%20Vite%20%7C%20Tailwind-teal.svg)](#technology-stack)
 [![Backend](https://img.shields.io/badge/Backend-ASP.NET%20Core%208%20%7C%20Clean%20Architecture-163A5F.svg)](#technology-stack)
 [![Database](https://img.shields.io/badge/Database-Microsoft%20SQL%20Server%20%7C%20Port%201433-blue.svg)](#database-integration)
-[![Tests](https://img.shields.io/badge/Tests-34%20Passed-success.svg)](#automated-testing)
+[![Cloud Storage](https://img.shields.io/badge/Storage-AWS%20S3%20%7C%20ap--southeast--2-orange.svg)](#cloud-storage)
+[![Docker](https://img.shields.io/badge/Docker-Multi--stage%20%7C%20Compose%20v5-blue.svg)](#containerization)
+[![Tests](https://img.shields.io/badge/Tests-70%20Passed-success.svg)](#automated-testing)
 
 ---
 
@@ -13,14 +15,17 @@
 
 The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financial services application engineered as part of the **Wealth Management (WM) Pre-Joining Assessment**. The application brings together high-net-worth customer self-service capabilities and an intelligence-augmented support command center within a unified, role-governed platform.
 
-### Current Status: PHASE 5 COMPLETED & VERIFIED
+### Current Status: PHASE 7 COMPLETED & VERIFIED
 - **Phase 1 (Foundation):** Established monorepo, Clean Architecture solution, and full documentation baseline.
 - **Phase 2 (Database & REST APIs):** Implemented 11 Domain entities, `BankingDbContext`, EF Core migrations (`InitialCreate`), PBKDF2 password hashing, JWT Bearer authentication, refresh token rotation, customer data isolation, and full RESTful controllers.
 - **Phase 2 Validation (Live SQL Server Integration):** Deployed containerized Microsoft Azure SQL Edge on port 1433, executed EF Core migration `InitialCreate`, verified table creation and foreign key constraints, verified automatic product seed data, and executed full end-to-end live API verification tests against `http://localhost:5000` with 100% pass rate.
 - **Phase 3 (Customer Banking Portal UI & Workflows):** Built the complete customer-facing Single Page Application in React, TypeScript, and Tailwind CSS. Implemented customer authentication, portfolio dashboard, wealth product catalog with category filters, multi-step application wizard, real-time application tracker, KYC compliance registration, support inquiries queue with chronological conversational threads, and client profile/investor suitability management.
 - **Phase 4 (Support Agent & Admin Operations Dashboard):** Built role-based operations interfaces for Support Agents and Administrators. Includes triage dashboards, multi-criteria ticket queues, one-click ticket claiming, 2-column ticket workspace with rich Customer Context Panel, administrative reassignment modal, and staff workload management.
 - **Phase 5 (AI-Powered Customer Support Assistant):** Engineered an enterprise-grade AI Copilot (`AiAssistantDock`) docked inside the ticket workspace. Integrates configurable LLM providers (`ILlmProvider` / `OpenAiCompatibleLlmProvider`), conversation summarization, sentiment and urgency classification, intent and category recommendations, contextual response suggestions (Concise, Professional, Detailed), and next-best actions. Enforces strict human-in-the-loop controls, customer data minimization, prompt injection protections (`<CUSTOMER_CONVERSATION>` XML isolation), and SQL Server persistence in `Ticket_AI_Metrics` with audit trails.
-- **Live Servers:** Microsoft SQL Server (`localhost:1433`), Backend API (`http://localhost:5000`), and Frontend Vite dev server (`http://localhost:3000`) are actively running.
+- **Phase 6 (Secure AWS S3 Integration for KYC Document Storage):** Integrated secure AWS S3 binary document storage in Clean Architecture (`IFileStorageService` in Application, `S3StorageService` in Infrastructure with `AWSSDK.S3`). Implemented physical binary streaming upload (`POST /api/kyc/upload`), pre-signed upload URL generation (`POST /api/kyc/upload-url`, 15-min expiry), upload confirmation (`POST /api/kyc/{id}/confirm-upload`), secure pre-signed download URLs (`GET /api/kyc/{id}/download-url`, 15-min expiry with Content-Disposition attachment), and document deletion (`DELETE /api/kyc/{id}`). Enforces multi-layer validation (PDF, JPEG, PNG <= 10MB), binary magic-byte inspection (`%PDF-`, JPEG, PNG headers), unguessable structured object keys (`kyc/{customerId}/{documentId}_{guid}.{ext}`), SSE-S3 encryption at rest, customer tenant isolation, and full audit logging.
+- **Review Workflows (Underwriting & Compliance):** Implemented multi-tier Application Underwriting (`PATCH /api/applications/{id}/review`) and KYC Document Review (`PATCH /api/kyc/{id}/review`) with mandatory notes/reasons validation, automatic customer profile tier advancement (`Tier1_BasicVerified`), and customer deletion protection on verified records.
+- **Phase 7 (Containerization, Deployment Preparation & Assessment Submission):** Engineered multi-stage production Dockerfiles for ASP.NET Core 8 Web API (`backend/Dockerfile`, non-root user `app`, 99.5MB compressed) and React/Nginx SPA (`frontend/Dockerfile`, Nginx reverse proxy, 22MB compressed). Authored `docker-compose.yml` orchestrating SQL Server, backend API, and frontend client with health checks. Verified 10/10 automated tests against the running containerized stack including live AWS S3 integration. Authored production deployment guide (`docs/DEPLOYMENT_GUIDE.md`) for AWS ECS Fargate, ECR, and IAM Task Roles with zero committed credentials.
+- **Live Servers:** Microsoft SQL Server (`localhost:1433`), Backend API (`http://localhost:5001`), and Frontend Vite dev server (`http://localhost:3000`) are actively running.
 
 ---
 
@@ -29,9 +34,9 @@ The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financia
 | Service | Local URL / Port | Status | Description |
 | :--- | :--- | :--- | :--- |
 | **Microsoft SQL Server** | `localhost:1433` | **Active** (Docker) | Microsoft Azure SQL Edge Engine |
-| **Backend API** | `http://localhost:5000` | **Active** (Kestrel) | Core ASP.NET Core 8 RESTful API |
-| **Interactive Swagger UI** | `http://localhost:5000/swagger` | **Active** (200 OK) | OpenAPI 3.0 testing dashboard with JWT Bearer auth |
-| **Health Check** | `http://localhost:5000/health` | **Active** (200 OK) | Live health status ("Healthy") |
+| **Backend API** | `http://localhost:5001` | **Active** (Kestrel) | Core ASP.NET Core 8 RESTful API (Port 5001 avoids macOS AirPlay 5000 collision) |
+| **Interactive Swagger UI** | `http://localhost:5001/swagger` | **Active** (200 OK) | OpenAPI 3.0 testing dashboard with JWT Bearer auth |
+| **Health Check** | `http://localhost:5001/health` | **Active** (200 OK) | Live health status ("Healthy") |
 | **Frontend Client** | `http://localhost:3000` | **Active** (Vite) | Single-page application dev server |
 
 ---
@@ -52,7 +57,12 @@ The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financia
 | **Applications** | `GET /api/applications` | Lists applications (customer sees own; agent sees all) |
 | **Applications** | `GET /api/applications/{id}`| Retrieves application details (enforces customer tenant isolation) |
 | **KYC** | `GET /api/kyc` | Lists KYC documents (customer sees own; agent sees all) |
-| **KYC** | `POST /api/kyc` | Registers KYC document metadata |
+| **KYC** | `POST /api/kyc` | Registers KYC document metadata (backward-compatible) |
+| **KYC** | `POST /api/kyc/upload` | Physical binary upload (PDF/JPEG/PNG <= 10MB) to AWS S3 with magic byte checks |
+| **KYC** | `POST /api/kyc/upload-url` | Generates pre-signed S3 upload PUT URL (15 min expiry) |
+| **KYC** | `POST /api/kyc/{id}/confirm-upload`| Verifies direct S3 upload completion |
+| **KYC** | `GET /api/kyc/{id}/download-url` | Generates pre-signed S3 download GET URL (15 min expiry with attachment header) |
+| **KYC** | `DELETE /api/kyc/{id}` | Deletes document from S3 and SQL Server (Customer unverified; Admin all) |
 | **Tickets** | `POST /api/tickets` | Creates support ticket and initial conversational message |
 | **Tickets** | `GET /api/tickets` | Lists tickets (customer sees own; agent sees all) |
 | **Tickets** | `GET /api/tickets/{id}` | Retrieves ticket thread (enforces customer tenant isolation) |

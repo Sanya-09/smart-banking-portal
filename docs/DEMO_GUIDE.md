@@ -11,9 +11,9 @@ The application foundation, live Microsoft SQL Server database, and Phase 2 back
 | Service | Local URL / Port | Status | Description |
 | :--- | :--- | :--- | :--- |
 | **SQL Server** | `localhost:1433` | **Running** (Docker: `sqlserver`) | Microsoft Azure SQL Edge Engine |
-| **Backend API** | `http://localhost:5000` | **Running** (Kestrel) | ASP.NET Core 8 Web API |
-| **Swagger UI** | `http://localhost:5000/swagger` | **Running** (200 OK) | Interactive OpenAPI 3.0 testing dashboard |
-| **Health Check** | `http://localhost:5000/health` | **Running** (200 OK) | Returns `Healthy` |
+| **Backend API** | `http://localhost:5001` | **Running** (Kestrel) | ASP.NET Core 8 Web API (Port 5001 avoids macOS AirPlay 5000 conflict) |
+| **Swagger UI** | `http://localhost:5001/swagger` | **Running** (200 OK) | Interactive OpenAPI 3.0 testing dashboard |
+| **Health Check** | `http://localhost:5001/health` | **Running** (200 OK) | Returns `Healthy` |
 | **Frontend Client** | `http://localhost:3000` | **Running** (Vite) | React + TypeScript + Tailwind SPA |
 
 ---
@@ -350,6 +350,119 @@ If no API key is set:
 6. **Next-Best Action Checklist:**
    - Switch to the **Next Best Action** tab.
    - Review advisory recommended actions categorized by urgency (*High*, *Medium*, *Low*).
+
+---
+
+## 7.5 Phase 6: AWS S3 Secure KYC Document Storage Walkthrough
+
+### 1. AWS S3 Target Configuration
+The backend is pre-configured with the dedicated S3 bucket:
+- **Bucket:** `smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an`
+- **Region:** `ap-southeast-2` (Asia Pacific, Sydney)
+- **Bucket Properties:** Block Public Access = Enabled, Versioning = Enabled, SSE-S3 AES-256 Default Encryption.
+
+To run against live AWS S3 locally, configure credentials via standard AWS credential mechanisms:
+```bash
+# Option A: Standard environment variables
+export AWS_ACCESS_KEY_ID="AKIA..."
+export AWS_SECRET_ACCESS_KEY="..."
+export AWS_DEFAULT_REGION="ap-southeast-2"
+
+# Option B: AWS CLI profile
+aws configure --profile default
+```
+*(In production AWS ECS/EC2 environments, credentials are automatically resolved via Task IAM Roles without any stored keys).*
+
+---
+
+### 2. Testing KYC Binary Document Upload via cURL
+
+#### Step 1: Obtain a Customer JWT
+```bash
+CUSTOMER_TOKEN=$(curl -s -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"customer.john@smartbank.internal","password":"Password123!"}' \
+  | jq -r '.token')
+```
+
+#### Step 2: Upload a KYC Document (Direct Streaming Upload)
+Upload a passport PDF or driver's license image:
+```bash
+# Create a test PDF with valid magic bytes (%PDF-)
+echo "%PDF-1.4 sample passport content" > test_passport.pdf
+
+# Upload to S3
+curl -X POST http://localhost:5000/api/kyc/upload \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -F "file=@test_passport.pdf;type=application/pdf" \
+  -F "documentType=Passport"
+```
+*Response (HTTP 201 Created):*
+```json
+{
+  "id": "e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b",
+  "customerId": "...",
+  "documentType": "Passport",
+  "storageProvider": "AWS_S3",
+  "originalFileName": "test_passport.pdf",
+  "contentType": "application/pdf",
+  "status": "PendingVerification"
+}
+```
+
+---
+
+### 3. Testing Pre-Signed S3 Upload Flow
+
+#### Step 1: Request Pre-Signed Upload URL (15-Minute Expiry)
+```bash
+curl -X POST http://localhost:5000/api/kyc/upload-url \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "documentType": "DriversLicense",
+    "originalFileName": "license_front.png",
+    "contentType": "image/png",
+    "fileSizeBytes": 524288
+  }'
+```
+*Returns `uploadUrl`, `objectKey`, `documentId`, and `expiresInMinutes: 15`.*
+
+#### Step 2: Direct Upload to S3 using PUT
+```bash
+# Upload binary directly to AWS S3 using the signed PUT URL
+curl -X PUT "$UPLOAD_URL" \
+  -H "Content-Type: image/png" \
+  --data-binary @license_front.png
+```
+
+#### Step 3: Confirm Upload
+```bash
+curl -X POST "http://localhost:5000/api/kyc/$DOCUMENT_ID/confirm-upload" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN"
+```
+
+---
+
+### 4. Downloading KYC Documents via Secure Pre-Signed GET URL
+
+#### Generate Pre-Signed Download URL
+```bash
+curl -X GET "http://localhost:5000/api/kyc/$DOCUMENT_ID/download-url" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN"
+```
+*Returns `downloadUrl` expiring in 15 minutes with `response-content-disposition=attachment` forcing download rather than inline execution.*
+
+---
+
+### 5. Verifying S3 Storage in AWS Console / AWS CLI
+To verify the uploaded document in the bucket:
+```bash
+aws s3 ls s3://smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an/kyc/ --recursive
+```
+*You will observe the structured, unguessable key format:*
+`kyc/<customerId>/<documentId>_<guid>.<ext>`
+
 
 
 

@@ -192,3 +192,76 @@ Phase 5 introduces an enterprise-grade AI Copilot designed for wealth management
 5. **Persistence & Compliance Auditability:**
    - Analysis results are persisted to `Ticket_AI_Metrics` (`TicketAIMetric` entity).
    - Category updates and analysis invocations generate immutable records in `Audit_Logs`.
+
+---
+
+## 7. AWS S3 Secure KYC Document Storage Architecture (Phase 6)
+
+### Component Topology
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│                          Client Application                            │
+│  (Direct multipart upload or S3 Pre-Signed Upload/Download URL)        │
+└─────────────────────────────────┬──────────────────────────────────────┘
+                                  │
+                                  ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                   BankingPortal.API (KycController)                    │
+│   - POST /api/kyc/upload           (Direct streaming multipart upload)  │
+│   - POST /api/kyc/upload-url       (Pre-signed S3 PUT URL generation)  │
+│   - POST /api/kyc/{id}/confirm-upload (Verifies S3 object existence)   │
+│   - GET  /api/kyc/{id}/download-url (Pre-signed S3 GET download URL)   │
+│   - DELETE /api/kyc/{id}           (S3 deletion & SQL record removal)  │
+└─────────────────────────────────┬──────────────────────────────────────┘
+                                  │
+                                  ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                  BankingPortal.Application (KycService)                │
+│   - KycFileValidator (magic bytes, size <= 10MB, extension, MIME)      │
+│   - Unguessable S3 Object Key Generator:                                │
+│       kyc/{customerId}/{documentId}_{randomGuid}.{ext}                 │
+│   - Customer Tenant Isolation & Role Authorization Enforcement         │
+│   - IFileStorageService Contract                                       │
+└──────────────────┬──────────────────────────────────┬──────────────────┘
+                   │                                  │
+                   ▼                                  ▼
+┌───────────────────────────────────────┐  ┌─────────────────────────────┐
+│    BankingPortal.Infrastructure       │  │   SQL Server Persistence    │
+│    (S3StorageService : IFileStorage)  │  │   - KYC_Documents Table     │
+│    - AWSSDK.S3 Integration            │  │     (StorageProvider: AWS_S3│
+│    - Default AWS Credential Chain     │  │      StorageKey: s3 path)   │
+│    - SSE-AES256 Server-Side Encryption│  │   - Audit_Logs Table        │
+│    - Pre-signed URL Expiration: 15 min│  └─────────────────────────────┘
+└──────────────────┬────────────────────┘
+                   │
+                   ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Amazon Simple Storage Service                   │
+│   Bucket: smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an  │
+│   Region: ap-southeast-2 (Sydney)                                      │
+│   - Block Public Access: Enabled (Private bucket)                      │
+│   - Server-Side Encryption: SSE-S3 (AES-256)                           │
+│   - Bucket Versioning: Enabled                                         │
+│   - Object Ownership: Bucket owner enforced                            │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### Key Architectural Tenets:
+1. **Clean Architecture Decoupling:**
+   - Domain layer remains free of AWS dependencies.
+   - Application layer defines `IFileStorageService` and orchestrates validation, security, and authorization.
+   - Infrastructure layer encapsulates `AWSSDK.S3` client, credential chain resolution, and pre-signed URL generation.
+2. **Multi-Layered Security Pipeline:**
+   - **Extension Whitelist:** `.pdf`, `.jpg`, `.jpeg`, `.png`.
+   - **MIME Whitelist:** `application/pdf`, `image/jpeg`, `image/png`.
+   - **Strict Size Limitation:** Maximum 10MB enforced at both API gateway and stream validation.
+   - **Magic Byte Inspection:** Inspects binary headers (`%PDF-`, JPEG `0xFF,0xD8,0xFF`, PNG `0x89,0x50,0x4E,0x47`) to prevent MIME-spoofing and executable payload evasion.
+   - **Unguessable Structured Keys:** Formatted as `kyc/{customerId}/{documentId}_{guid}{ext}`. Client-provided filenames are never used as S3 object keys.
+3. **Role-Based Tenant Isolation:**
+   - Customers can upload, view, and generate download URLs exclusively for their own documents.
+   - Customers can delete unverified/pending documents; verified compliance records are locked.
+   - SupportAgents have read-only access to verify documents for compliance triage; cannot delete compliance records.
+   - Admins possess compliance oversight to view, audit, and permanently delete records.
+4. **Resilient Error Handling:**
+   - Storage service exceptions map to `StorageException` and return HTTP 502 Bad Gateway via global exception middleware. Database transactions rollback if S3 operations fail, preventing orphaned records.
+

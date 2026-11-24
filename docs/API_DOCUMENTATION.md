@@ -41,7 +41,12 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
 | **GET** | `/api/applications` | Authenticated | List applications (Scoped to customer; all for Agent/Admin) | **Implemented** |
 | **GET** | `/api/applications/{id}`| Authenticated | Get application details (Enforces tenant isolation) | **Implemented** |
 | **GET** | `/api/kyc` | Authenticated | List KYC document records (Scoped to customer; all for Agent/Admin) | **Implemented** |
-| **POST** | `/api/kyc` | Authenticated (Customer) | Register KYC document metadata | **Implemented** |
+| **POST** | `/api/kyc` | Authenticated (Customer) | Register KYC document metadata (Backward compatibility) | **Implemented** |
+| **POST** | `/api/kyc/upload` | Authenticated (Customer) | Physical binary upload (PDF/JPEG/PNG) to AWS S3 with magic byte checks | **Implemented** |
+| **POST** | `/api/kyc/upload-url` | Authenticated (Customer) | Generate pre-signed AWS S3 upload PUT URL (15 min expiry) | **Implemented** |
+| **POST** | `/api/kyc/{id}/confirm-upload` | Authenticated (Customer) | Verify S3 object presence and confirm direct upload | **Implemented** |
+| **GET** | `/api/kyc/{id}/download-url` | Authenticated | Generate pre-signed AWS S3 download GET URL (15 min expiry) | **Implemented** |
+| **DELETE**| `/api/kyc/{id}` | Authenticated | Delete KYC document from S3 & SQL Server (Customer unverified; Admin all) | **Implemented** |
 | **POST** | `/api/tickets` | Authenticated (Customer) | Raise customer support ticket with initial message | **Implemented** |
 | **GET** | `/api/tickets` | Authenticated | List tickets (Scoped to customer; all for Agent/Admin) | **Implemented** |
 | **GET** | `/api/tickets/{id}` | Authenticated | Get ticket thread details (Enforces tenant isolation) | **Implemented** |
@@ -223,12 +228,63 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
   }
   ```
 
+#### `PATCH /api/applications/{id}/review`
+- **Headers:** `Authorization: Bearer <token>` (Role: `SupportAgent` or `Admin`)
+- **Description:** Evaluates an application through underwriting review. Status can be updated to `UnderReview` (3), `KYC_Pending` (4), `Approved` (5), or `Rejected` (6). When declining (`Rejected`), detailed `reviewNotes` explaining the underwriting decision are strictly required. Emits audit log entry.
+- **Request:**
+  ```json
+  {
+    "status": 5,
+    "reviewNotes": "All underwriting criteria and net worth verified. Approved for wealth onboarding."
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "id": "c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f",
+    "customerId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "productId": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d",
+    "productCode": "WM-ADVISORY-PREMIER",
+    "productName": "Premier Wealth Advisory Portfolio",
+    "applicationNumber": "APP-20261121-AB12CD",
+    "requestedAmount": 150000.00,
+    "status": "Approved",
+    "reviewNotes": "All underwriting criteria and net worth verified. Approved for wealth onboarding.",
+    "submittedAt": "2026-11-21T15:25:00Z",
+    "decisionAt": "2026-11-24T14:58:22Z"
+  }
+  ```
+
 ---
 
-### 3.5 KYC Metadata Registration
+### 3.5 KYC Document Storage & Verification (AWS S3)
 
-#### `POST /api/kyc`
+#### `GET /api/kyc`
 - **Headers:** `Authorization: Bearer <token>`
+- **Description:** Lists KYC documents. Customers see only their own documents; SupportAgents and Admins see all documents.
+- **Response `200 OK`:**
+  ```json
+  [
+    {
+      "id": "e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b",
+      "customerId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+      "applicationId": "c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f",
+      "documentType": "Passport",
+      "storageProvider": "AWS_S3",
+      "originalFileName": "passport_scan.pdf",
+      "contentType": "application/pdf",
+      "fileSizeBytes": 1450280,
+      "status": "PendingVerification",
+      "rejectionReason": null,
+      "uploadedAt": "2026-11-21T15:30:00Z",
+      "verifiedAt": null
+    }
+  ]
+  ```
+
+#### `POST /api/kyc` (Metadata Registration)
+- **Headers:** `Authorization: Bearer <token>`
+- **Description:** Backward-compatible metadata-only registration endpoint without physical file payload.
 - **Request:**
   ```json
   {
@@ -239,6 +295,15 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
     "fileSizeBytes": 1450280
   }
   ```
+- **Response `201 Created`:** Returns `KycDocumentResponse`.
+
+#### `POST /api/kyc/upload` (Binary Direct Upload)
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: multipart/form-data`
+- **Description:** Accepts multipart form data with a file binary, validates extension (`.pdf`, `.jpg`, `.jpeg`, `.png`), MIME type, size (<= 10MB), and magic byte headers (`%PDF-`, JPEG `0xFF,0xD8,0xFF`, PNG `0x89,0x50,0x4E,0x47`), uploads to AWS S3 bucket with SSE-AES256 encryption, and persists document record in SQL Server.
+- **Form Fields:**
+  - `file`: Binary file stream (Max 10MB)
+  - `documentType`: string (Required, e.g. "Passport", "DriversLicense", "UtilityBill")
+  - `applicationId`: GUID (Optional, verified against current customer ownership)
 - **Response `201 Created`:**
   ```json
   {
@@ -246,16 +311,98 @@ The Smart Banking Portal API is engineered as a clean RESTful interface followin
     "customerId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
     "applicationId": "c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f",
     "documentType": "Passport",
-    "storageProvider": "LocalMetadata",
+    "storageProvider": "AWS_S3",
     "originalFileName": "passport_scan.pdf",
     "contentType": "application/pdf",
     "fileSizeBytes": 1450280,
     "status": "PendingVerification",
     "rejectionReason": null,
-    "uploadedAt": "2026-11-21T15:30:00Z",
+    "uploadedAt": "2026-11-23T15:30:00Z",
     "verifiedAt": null
   }
   ```
+
+#### `POST /api/kyc/upload-url` (Pre-Signed Upload URL)
+- **Headers:** `Authorization: Bearer <token>`, `Content-Type: application/json`
+- **Description:** Validates requested metadata, creates a `PendingVerification` record in SQL Server, and returns a pre-signed AWS S3 `PUT` URL expiring in 15 minutes.
+- **Request:**
+  ```json
+  {
+    "applicationId": "c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f",
+    "documentType": "DriversLicense",
+    "originalFileName": "license_front.png",
+    "contentType": "image/png",
+    "fileSizeBytes": 524288
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "documentId": "e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b",
+    "uploadUrl": "https://smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an.s3.ap-southeast-2.amazonaws.com/kyc/3fa85f64-5717-4562-b3fc-2c963f66afa6/e5f6a7b8c9d01e2f3a4b5c6d7e8f9a0b_a1b2c3d4.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&...",
+    "objectKey": "kyc/3fa85f64-5717-4562-b3fc-2c963f66afa6/e5f6a7b8c9d01e2f3a4b5c6d7e8f9a0b_a1b2c3d4.png",
+    "expiresInMinutes": 15,
+    "httpMethod": "PUT"
+  }
+  ```
+
+#### `POST /api/kyc/{id}/confirm-upload`
+- **Headers:** `Authorization: Bearer <token>`
+- **Description:** Verifies that the client has successfully uploaded the file to AWS S3 before transitioning/confirming document availability.
+- **Response `200 OK`:** Returns updated `KycDocumentResponse`.
+
+#### `GET /api/kyc/{id}/download-url` (Pre-Signed Download URL)
+- **Headers:** `Authorization: Bearer <token>`
+- **Description:** Generates a secure pre-signed AWS S3 `GET` URL expiring in 15 minutes with `response-content-disposition=attachment` containing the original filename.
+- **Authorization:**
+  - Customers can only generate download URLs for their own documents.
+  - SupportAgents and Admins can generate download URLs for any customer's document to perform compliance verification.
+- **Response `200 OK`:**
+  ```json
+  {
+    "documentId": "e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b",
+    "downloadUrl": "https://smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an.s3.ap-southeast-2.amazonaws.com/kyc/3fa85f64-5717-4562-b3fc-2c963f66afa6/e5f6a7b8c9d01e2f3a4b5c6d7e8f9a0b_a1b2c3d4.pdf?response-content-disposition=attachment%3B%20filename%3Dpassport_scan.pdf&X-Amz-Expires=900&...",
+    "originalFileName": "passport_scan.pdf",
+    "expiresInMinutes": 15
+  }
+  ```
+
+#### `PATCH /api/kyc/{id}/review`
+- **Headers:** `Authorization: Bearer <token>` (Role: `SupportAgent` or `Admin`)
+- **Description:** Reviews and adjudicates a customer KYC document. Permitted statuses: `Verified` (2) or `Rejected` (3). When rejecting, `rejectionReason` is required. Upon document verification, the customer's profile KYC tier automatically advances from `Tier0_Unverified` to `Tier1_BasicVerified`. Emits audit log entry.
+- **Request:**
+  ```json
+  {
+    "status": 2,
+    "rejectionReason": null
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "id": "e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b",
+    "customerId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "applicationId": "c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f",
+    "documentType": "Passport",
+    "storageProvider": "AWS_S3",
+    "originalFileName": "passport_scan.pdf",
+    "contentType": "application/pdf",
+    "fileSizeBytes": 1450280,
+    "status": "Verified",
+    "rejectionReason": null,
+    "uploadedAt": "2026-11-23T15:30:00Z",
+    "verifiedAt": "2026-11-24T14:58:22Z"
+  }
+  ```
+
+#### `DELETE /api/kyc/{id}`
+- **Headers:** `Authorization: Bearer <token>`
+- **Description:** Permanently deletes the document from AWS S3 storage and removes the record from SQL Server.
+- **Authorization:**
+  - Customers can delete unverified/pending documents; verified documents are protected from deletion.
+  - SupportAgents are forbidden from deleting compliance records (`403 Forbidden`).
+  - Admins can delete any document for compliance remediation.
+- **Response `204 No Content`**
 
 ---
 

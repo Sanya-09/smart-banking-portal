@@ -109,6 +109,17 @@ public class ExceptionHandlingMiddleware
                 };
                 break;
 
+            case StorageException storageEx:
+                _logger.LogError(storageEx, "Storage service exception occurred: {Message}", storageEx.Message);
+                statusCode = HttpStatusCode.BadGateway;
+                errorPayload = new
+                {
+                    status = (int)statusCode,
+                    title = "Storage Service Error",
+                    message = storageEx.Message
+                };
+                break;
+
             default:
                 _logger.LogError(exception, "Unhandled exception occurred: {Message}", exception.Message);
                 statusCode = HttpStatusCode.InternalServerError;

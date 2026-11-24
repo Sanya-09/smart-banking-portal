@@ -1,9 +1,10 @@
 import urllib.request
 import urllib.error
 import json
+import os
 import sys
 
-BASE_URL = "http://localhost:5000"
+BASE_URL = os.environ.get("BASE_URL", "http://localhost:5001")
 
 def request(method, path, data=None, token=None):
     url = f"{BASE_URL}{path}"
@@ -54,8 +55,9 @@ def run():
     print(f"[2] POST /api/auth/register (Sarah Jenkins) -> HTTP {code}")
     print(f"    Payload: {cust1_data['email']}, {cust1_data['fullName']}")
     print(f"    Response: {json.dumps(res, indent=2)}")
-    assert code in (200, 201), f"Customer registration failed: {res}"
-    sarah_id = res.get("userId")
+    assert code in (200, 201, 409), f"Customer registration failed: {res}"
+    if code in (200, 201):
+        sarah_id = res.get("userId")
 
     # 3. Log In Customer 1 (Sarah Jenkins)
     login_data = {

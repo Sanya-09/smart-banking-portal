@@ -8,6 +8,11 @@ public record CreateApplicationRequest(
     [Range(1, 100000000)] decimal RequestedAmount
 );
 
+public record ReviewApplicationRequest(
+    [Required] ApplicationStatus Status,
+    [MaxLength(1000)] string? ReviewNotes
+);
+
 public record ApplicationResponse(
     Guid Id,
     Guid CustomerId,

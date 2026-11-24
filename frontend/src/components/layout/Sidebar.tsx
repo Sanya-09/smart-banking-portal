@@ -61,6 +61,11 @@ export const Sidebar: React.FC = () => {
       label: 'Support Ticket Queue',
       icon: <Inbox className="w-4 h-4" />,
     },
+    {
+      to: '/agent/kyc',
+      label: 'KYC & Compliance',
+      icon: <ShieldCheck className="w-4 h-4" />,
+    },
   ];
 
   const adminItems = [
@@ -78,6 +83,11 @@ export const Sidebar: React.FC = () => {
       to: '/admin/agents',
       label: 'Staff & Workload',
       icon: <Users className="w-4 h-4" />,
+    },
+    {
+      to: '/admin/kyc',
+      label: 'KYC & Compliance',
+      icon: <ShieldCheck className="w-4 h-4" />,
     },
   ];
 
