@@ -3,6 +3,7 @@ using BankingPortal.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace BankingPortal.API.Controllers;
 
@@ -32,6 +33,7 @@ public class KycController : ApiControllerBase
     /// Registers KYC metadata without a physical binary file (retained for backward compatibility).
     /// </summary>
     [HttpPost]
+    [EnableRateLimiting("kyc-upload")]
     [ProducesResponseType(typeof(KycDocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -48,6 +50,8 @@ public class KycController : ApiControllerBase
     /// </summary>
     [HttpPost("upload")]
     [Consumes("multipart/form-data")]
+    [EnableRateLimiting("kyc-upload")]
+    [RequestSizeLimit(12 * 1024 * 1024)]
     [ProducesResponseType(typeof(KycDocumentResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -82,6 +86,7 @@ public class KycController : ApiControllerBase
     /// Generates a pre-signed AWS S3 PUT URL for direct client-to-S3 document upload (15 min expiration).
     /// </summary>
     [HttpPost("upload-url")]
+    [EnableRateLimiting("kyc-upload")]
     [ProducesResponseType(typeof(PresignedUploadUrlResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

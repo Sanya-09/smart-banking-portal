@@ -76,8 +76,8 @@ export const KycPage: React.FC = () => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      if (file.size > 20 * 1024 * 1024) {
-        setModalError('Selected file exceeds the maximum 20MB regulatory threshold.');
+      if (file.size > 10 * 1024 * 1024) {
+        setModalError('Selected file exceeds the maximum 10MB regulatory threshold.');
         setSelectedFile(null);
         return;
       }
@@ -97,7 +97,7 @@ export const KycPage: React.FC = () => {
     setModalError(null);
 
     try {
-      // Upload physical binary to AWS S3 & record compliance metadata
+      // Upload physical binary to private S3-compatible object storage & record compliance metadata
       await kycApi.uploadKycDocument(
         selectedFile,
         documentType,
@@ -105,7 +105,7 @@ export const KycPage: React.FC = () => {
       );
 
       setSuccessMessage(
-        `KYC document "${selectedFile.name}" successfully uploaded to secure AWS S3 vault and recorded in compliance ledger.`
+        `KYC document "${selectedFile.name}" successfully uploaded to secure object storage and recorded in compliance ledger.`
       );
       setIsModalOpen(false);
       setSelectedFile(null);
@@ -113,7 +113,7 @@ export const KycPage: React.FC = () => {
     } catch (err: any) {
       setModalError(
         err.response?.data?.message ||
-          'Failed to upload KYC document to AWS S3.'
+          'Failed to upload KYC document to secure object storage.'
       );
     } finally {
       setIsSubmitting(false);
@@ -198,10 +198,10 @@ export const KycPage: React.FC = () => {
         <Info className="w-4 h-4 text-[#163A5F] shrink-0 mt-0.5" />
         <div className="leading-relaxed">
           <p className="font-semibold text-sky-950">
-            AWS S3 Cloud Storage Integration Active
+            Encrypted Cloud Object Storage Active
           </p>
           <p className="text-sky-800/90 mt-0.5">
-            KYC documents are securely transferred to a dedicated, private AWS S3 bucket (<span className="font-mono text-[11px]">smart-banking-kyc-2026-sanya</span> in <span className="font-mono text-[11px]">ap-southeast-2</span>) with Block Public Access enabled and default SSE-S3 encryption. Access is mediated strictly via time-limited 15-minute presigned URLs.
+            KYC documents are securely transferred to a dedicated, private S3-compatible object storage vault with public access blocked and server-side encryption enabled. Access is mediated strictly via time-limited 15-minute presigned URLs.
           </p>
         </div>
       </div>
@@ -243,17 +243,17 @@ export const KycPage: React.FC = () => {
         <Card>
           <p className="text-xs font-medium text-slate-500 uppercase">Storage Provider</p>
           <h3 className="text-lg font-bold text-slate-800 mt-1 font-mono text-sm">
-            AWS S3 Vault
+            Private S3 Vault
           </h3>
-          <p className="text-[11px] text-slate-500 mt-0.5">ap-southeast-2 (Encrypted)</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">Encrypted • 15-min Presigned URLs</p>
         </Card>
       </div>
 
       {/* KYC Documents Table */}
-      <Card title="Registered Compliance Records" subtitle="Audit trail of customer identity and residence records in AWS S3">
+      <Card title="Registered Compliance Records" subtitle="Audit trail of customer identity and residence records in encrypted cloud storage">
         {isLoading ? (
           <div className="py-12">
-            <Spinner size="md" message="Loading KYC records from SQL Server..." />
+            <Spinner size="md" message="Loading KYC compliance records..." />
           </div>
         ) : documents.length === 0 ? (
           <EmptyState
@@ -450,7 +450,7 @@ export const KycPage: React.FC = () => {
               size="sm"
               isLoading={isSubmitting}
             >
-              Upload to Secure S3 Vault
+              Upload to Secure Storage Vault
             </Button>
           </div>
         </form>

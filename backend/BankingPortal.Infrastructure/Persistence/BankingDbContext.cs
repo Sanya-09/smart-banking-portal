@@ -11,6 +11,10 @@ public class BankingDbContext : DbContext, IBankingDbContext
     {
     }
 
+    protected BankingDbContext(DbContextOptions options) : base(options)
+    {
+    }
+
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();

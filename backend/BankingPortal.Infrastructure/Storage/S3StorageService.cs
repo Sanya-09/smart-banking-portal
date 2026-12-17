@@ -33,14 +33,26 @@ public class S3StorageService : IFileStorageService
                 fileStream.Position = 0;
             }
 
+            var isCustomEndpoint = !string.IsNullOrWhiteSpace(_settings.ServiceUrl);
             var putRequest = new PutObjectRequest
             {
                 BucketName = _settings.BucketName,
                 Key = key,
                 InputStream = fileStream,
-                ContentType = contentType,
-                ServerSideEncryptionMethod = ServerSideEncryptionMethod.AES256
+                ContentType = contentType
             };
+
+            if (isCustomEndpoint)
+            {
+                // S3-compatible providers (e.g., Backblaze B2) do not support AWS chunked payload trailers
+                // and manage encryption at rest natively at the bucket level.
+                putRequest.DisablePayloadSigning = true;
+                putRequest.DisableDefaultChecksumValidation = true;
+            }
+            else
+            {
+                putRequest.ServerSideEncryptionMethod = ServerSideEncryptionMethod.AES256;
+            }
 
             _logger.LogInformation("Uploading KYC document to S3 bucket {Bucket} with key {Key}...", _settings.BucketName, key);
             await _s3Client.PutObjectAsync(putRequest, ct);
@@ -93,9 +105,13 @@ public class S3StorageService : IFileStorageService
                 Key = key,
                 Verb = HttpVerb.PUT,
                 Expires = DateTime.UtcNow.Add(expiry),
-                ContentType = contentType,
-                ServerSideEncryptionMethod = ServerSideEncryptionMethod.AES256
+                ContentType = contentType
             };
+
+            if (string.IsNullOrWhiteSpace(_settings.ServiceUrl))
+            {
+                request.ServerSideEncryptionMethod = ServerSideEncryptionMethod.AES256;
+            }
 
             return _s3Client.GetPreSignedURL(request);
         }

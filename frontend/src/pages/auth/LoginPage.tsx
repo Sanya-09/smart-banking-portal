@@ -45,8 +45,12 @@ export const LoginPage: React.FC = () => {
         setErrorMessage(err.response.data.message);
       } else if (err.response?.status === 401) {
         setErrorMessage('Invalid credentials. Please verify your email and password.');
+      } else if (err.response?.status === 429) {
+        setErrorMessage('Too many authentication attempts. Please wait a minute before trying again.');
+      } else if (err.code === 'ECONNABORTED' || err.response?.status === 502 || err.response?.status === 503) {
+        setErrorMessage('The banking server is waking up from idle sleep (free-tier cold starts can take up to 60 seconds). Please wait a moment and try again.');
       } else if (err.response?.status === 0 || !err.response) {
-        setErrorMessage('Unable to connect to the banking API server. Please ensure the backend is running.');
+        setErrorMessage('Unable to reach the banking API server. If the server was sleeping, please retry in a few seconds.');
       } else {
         setErrorMessage('An unexpected error occurred during sign-in. Please try again.');
       }
@@ -131,44 +135,46 @@ export const LoginPage: React.FC = () => {
             </div>
           </form>
 
-          {/* Quick Demo Role Selector */}
-          <div className="mt-5 pt-4 border-t border-slate-100">
-            <p className="text-[11px] font-semibold text-slate-500 mb-2 uppercase tracking-wider">
-              Quick Demo Fill
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('sarah.jenkins@example.com');
-                  setPassword('Password123!');
-                }}
-                className="px-2 py-1.5 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200 transition-colors"
-              >
-                Customer
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('agent.marcus@smartbank.internal');
-                  setPassword('AgentPassword123!');
-                }}
-                className="px-2 py-1.5 text-[11px] font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 rounded border border-blue-200 transition-colors"
-              >
-                Agent Marcus
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('admin.elena@smartbank.internal');
-                  setPassword('AdminPassword123!');
-                }}
-                className="px-2 py-1.5 text-[11px] font-medium bg-purple-50 hover:bg-purple-100 text-purple-700 rounded border border-purple-200 transition-colors"
-              >
-                Admin Elena
-              </button>
+          {/* Quick Demo Role Selector (strictly stripped from production builds) */}
+          {import.meta.env.DEV && (
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <p className="text-[11px] font-semibold text-slate-500 mb-2 uppercase tracking-wider">
+                Quick Demo Fill (Development Only)
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('sarah.jenkins@example.com');
+                    setPassword('Password123!');
+                  }}
+                  className="px-2 py-1.5 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200 transition-colors"
+                >
+                  Customer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('agent.marcus@smartbank.internal');
+                    setPassword('AgentPassword123!');
+                  }}
+                  className="px-2 py-1.5 text-[11px] font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 rounded border border-blue-200 transition-colors"
+                >
+                  Agent Marcus
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('admin.elena@smartbank.internal');
+                    setPassword('AdminPassword123!');
+                  }}
+                  className="px-2 py-1.5 text-[11px] font-medium bg-purple-50 hover:bg-purple-100 text-purple-700 rounded border border-purple-200 transition-colors"
+                >
+                  Admin Elena
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="text-slate-500">New wealth client?</span>

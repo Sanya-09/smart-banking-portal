@@ -1,0 +1,98 @@
+# ==============================================================================
+# Render Blueprint — Smart Banking Portal (100% Free Tier / ₹0 per month)
+# ==============================================================================
+# Services defined:
+#   1. smart-banking-api    (Render Free Docker Web Service — ASP.NET Core 8 API)
+#   2. smart-banking-portal (Render Free Static Site — React + TypeScript + Vite)
+#
+# External Zero-Card Free Services Required (configured via Dashboard Env Vars):
+#   - Database: Neon Free PostgreSQL (Database__Provider=PostgreSQL)
+#   - Storage:  Backblaze B2 Free S3-Compatible Vault (10 GB, $0 billing cap)
+#
+# Note: Never enter paid instance plans or card billing. All sync: false keys
+# are entered securely inside the Render Dashboard during Blueprint setup.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Backend Web API (.NET 8 Docker Container — Free Instance, 512 MB RAM)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: smart-banking-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    branch: main
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__Provider
+        value: PostgreSQL
+      - key: ConnectionStrings__DefaultConnection
+        sync: false # Paste Neon PostgreSQL URI (postgresql://user:pass@host/db?sslmode=require)
+      - key: Jwt__Secret
+        generateValue: true # Automatically generated cryptographically secure secret
+      - key: Jwt__Issuer
+        value: SmartBankingPortalAPI
+      - key: Jwt__Audience
+        value: SmartBankingPortalClients
+      - key: Jwt__ExpirationMinutes
+        value: "60"
+      - key: Seed__AgentPassword
+        sync: false # Strong password for seeded Support Agent (agent.marcus@smartbank.internal)
+      - key: Seed__AdminPassword
+        sync: false # Strong password for seeded Admin (admin.elena@smartbank.internal)
+      - key: Swagger__Enabled
+        value: "false"
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false # Exact Render Static Site origin, e.g. https://smart-banking-portal.onrender.com
+      - key: AWS__Region
+        sync: false # Backblaze B2 S3 region, e.g. us-west-004
+      - key: AWS__BucketName
+        sync: false # Private Backblaze B2 bucket name
+      - key: AWS__ServiceUrl
+        sync: false # Backblaze B2 S3 endpoint, e.g. https://s3.us-west-004.backblazeb2.com
+      - key: AWS__ForcePathStyle
+        value: "true"
+      - key: AWS_ACCESS_KEY_ID
+        sync: false # Backblaze B2 keyID
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false # Backblaze B2 applicationKey
+      - key: AWS__UploadUrlExpiryMinutes
+        value: "15"
+      - key: AWS__DownloadUrlExpiryMinutes
+        value: "15"
+      - key: AWS__MaxFileSizeBytes
+        value: "10485760"
+      - key: KYC__MaxDocumentsPerCustomer
+        value: "10"
+      - key: KYC__MaxGlobalStorageBytes
+        value: "524288000"
+      - key: RateLimiting__AuthPermitLimit
+        value: "20"
+      - key: RateLimiting__KycUploadPermitLimit
+        value: "15"
+      - key: AI__ApiKey
+        sync: false # Leave blank to keep AI Copilot safely disabled (HTTP 503) at ₹0
+
+  # ----------------------------------------------------------------------------
+  # 2. Frontend Single Page Application (React 18 + Vite — Free Static Site)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: smart-banking-portal
+    runtime: static
+    rootDir: frontend
+    branch: main
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false # Set to https://smart-banking-api.onrender.com/api (matching backend URL + /api)

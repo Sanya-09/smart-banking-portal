@@ -1,4 +1,7 @@
+using System.Reflection;
 using System.Text;
+using Amazon.S3;
+using Amazon.S3.Model;
 using BankingPortal.Application.Common.Exceptions;
 using BankingPortal.Application.Common.Interfaces;
 using BankingPortal.Application.Common.Security;
@@ -6,7 +9,14 @@ using BankingPortal.Application.DTOs.KYC;
 using BankingPortal.Application.Services;
 using BankingPortal.Domain.Entities;
 using BankingPortal.Domain.Enums;
+using BankingPortal.Infrastructure;
+using BankingPortal.Infrastructure.Configuration;
+using BankingPortal.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace BankingPortal.Tests;
@@ -731,5 +741,169 @@ public class KycStorageTests
         // Support Agent sees both
         var agentDocs = await kycService.GetKycDocumentsAsync(agent, UserRole.SupportAgent.ToString());
         Assert.Equal(2, agentDocs.Count);
+    }
+
+    [Fact]
+    public async Task S3StorageService_DefaultAwsSettings_PreservesAes256Encryption()
+    {
+        var proxy = DispatchProxy.Create<IAmazonS3, RecordingS3Proxy>();
+        var recorder = (RecordingS3Proxy)(object)proxy;
+        var settings = Options.Create(new AwsSettings
+        {
+            Region = "ap-southeast-2",
+            BucketName = "smart-banking-kyc-2026-sanya-509581810745-ap-southeast-2-an",
+            ServiceUrl = null
+        });
+
+        var storage = new S3StorageService(proxy, settings, NullLogger<S3StorageService>.Instance);
+        using var stream = new MemoryStream(CreateValidPdfBytes());
+
+        await storage.UploadFileAsync(stream, "kyc/test/doc.pdf", "application/pdf");
+        var uploadUrl = storage.GeneratePreSignedUploadUrl("kyc/test/doc.pdf", "application/pdf", TimeSpan.FromMinutes(15));
+
+        Assert.NotNull(recorder.LastPutRequest);
+        Assert.Equal(ServerSideEncryptionMethod.AES256, recorder.LastPutRequest!.ServerSideEncryptionMethod);
+        Assert.NotEqual(true, recorder.LastPutRequest.DisablePayloadSigning);
+        Assert.NotNull(recorder.LastPresignedRequest);
+        Assert.Equal(ServerSideEncryptionMethod.AES256, recorder.LastPresignedRequest!.ServerSideEncryptionMethod);
+        Assert.Contains("mock-presigned", uploadUrl);
+    }
+
+    [Fact]
+    public async Task S3StorageService_CustomServiceUrl_ConfiguresBackblazeCompatibleRequests()
+    {
+        var proxy = DispatchProxy.Create<IAmazonS3, RecordingS3Proxy>();
+        var recorder = (RecordingS3Proxy)(object)proxy;
+        var settings = Options.Create(new AwsSettings
+        {
+            Region = "us-west-004",
+            BucketName = "smart-banking-demo-kyc",
+            ServiceUrl = "https://s3.us-west-004.backblazeb2.com",
+            ForcePathStyle = true
+        });
+
+        var storage = new S3StorageService(proxy, settings, NullLogger<S3StorageService>.Instance);
+        using var stream = new MemoryStream(CreateValidPdfBytes());
+
+        await storage.UploadFileAsync(stream, "kyc/test/doc.pdf", "application/pdf");
+        storage.GeneratePreSignedUploadUrl("kyc/test/doc.pdf", "application/pdf", TimeSpan.FromMinutes(15));
+
+        Assert.NotNull(recorder.LastPutRequest);
+        Assert.Null(recorder.LastPutRequest!.ServerSideEncryptionMethod);
+        Assert.True(recorder.LastPutRequest.DisablePayloadSigning);
+        Assert.True(recorder.LastPutRequest.DisableDefaultChecksumValidation);
+        Assert.NotNull(recorder.LastPresignedRequest);
+        Assert.Null(recorder.LastPresignedRequest!.ServerSideEncryptionMethod);
+    }
+
+    [Fact]
+    public async Task UploadKycDocumentAsync_ExceedingCustomerDocumentQuota_ThrowsValidationException()
+    {
+        using var context = TestDbContextFactory.Create(Guid.NewGuid().ToString());
+        var storage = new TestFileStorageService();
+        var quotaOptions = Options.Create(new KycQuotaSettings
+        {
+            MaxDocumentsPerCustomer = 2,
+            MaxGlobalStorageBytes = 500L * 1024L * 1024L
+        });
+        var kycService = new KycService(context, storage, quotaOptions);
+        var customerId = Guid.NewGuid();
+        var pdfBytes = CreateValidPdfBytes();
+
+        using (var s1 = new MemoryStream(pdfBytes))
+            await kycService.UploadKycDocumentAsync(customerId, s1, "doc1.pdf", "application/pdf", pdfBytes.Length, "Passport", null);
+        using (var s2 = new MemoryStream(pdfBytes))
+            await kycService.UploadKycDocumentAsync(customerId, s2, "doc2.pdf", "application/pdf", pdfBytes.Length, "ProofOfAddress", null);
+
+        using var s3 = new MemoryStream(pdfBytes);
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            kycService.UploadKycDocumentAsync(customerId, s3, "doc3.pdf", "application/pdf", pdfBytes.Length, "TaxReturnForm", null));
+
+        Assert.Contains("Maximum KYC document quota", ex.Message);
+    }
+
+    [Fact]
+    public async Task UploadKycDocumentAsync_ExceedingGlobalStorageQuota_ThrowsValidationException()
+    {
+        using var context = TestDbContextFactory.Create(Guid.NewGuid().ToString());
+        var storage = new TestFileStorageService();
+        var pdfBytes = CreateValidPdfBytes();
+        var quotaOptions = Options.Create(new KycQuotaSettings
+        {
+            MaxDocumentsPerCustomer = 10,
+            MaxGlobalStorageBytes = pdfBytes.Length // Only room for 1 document globally
+        });
+        var kycService = new KycService(context, storage, quotaOptions);
+
+        using (var s1 = new MemoryStream(pdfBytes))
+            await kycService.UploadKycDocumentAsync(Guid.NewGuid(), s1, "doc1.pdf", "application/pdf", pdfBytes.Length, "Passport", null);
+
+        using var s2 = new MemoryStream(pdfBytes);
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            kycService.UploadKycDocumentAsync(Guid.NewGuid(), s2, "doc2.pdf", "application/pdf", pdfBytes.Length, "Passport", null));
+
+        Assert.Contains("Global KYC storage capacity safeguard", ex.Message);
+    }
+
+    [Fact]
+    public void AddInfrastructure_CustomServiceUrl_ConfiguresAmazonS3ClientWithForcePathStyle()
+    {
+        var prevKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID");
+        var prevSecret = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY");
+        if (string.IsNullOrEmpty(prevKey))
+            Environment.SetEnvironmentVariable("AWS_ACCESS_KEY_ID", "test-access-key");
+        if (string.IsNullOrEmpty(prevSecret))
+            Environment.SetEnvironmentVariable("AWS_SECRET_ACCESS_KEY", "test-secret-key");
+
+        try
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AWS:Region"] = "us-west-004",
+                    ["AWS:BucketName"] = "smart-banking-demo-kyc",
+                    ["AWS:ServiceUrl"] = "https://s3.us-west-004.backblazeb2.com",
+                    ["AWS:ForcePathStyle"] = "true"
+                })
+                .Build();
+
+            var services = new ServiceCollection();
+            services.AddInfrastructure(config);
+            using var provider = services.BuildServiceProvider();
+
+            var s3Client = provider.GetRequiredService<IAmazonS3>();
+            var s3Config = Assert.IsType<AmazonS3Config>(s3Client.Config);
+            Assert.Equal("https://s3.us-west-004.backblazeb2.com/", s3Config.ServiceURL);
+            Assert.True(s3Config.ForcePathStyle);
+            Assert.Equal("us-west-004", s3Config.AuthenticationRegion);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AWS_ACCESS_KEY_ID", prevKey);
+            Environment.SetEnvironmentVariable("AWS_SECRET_ACCESS_KEY", prevSecret);
+        }
+    }
+
+    private class RecordingS3Proxy : DispatchProxy
+    {
+        public PutObjectRequest? LastPutRequest { get; private set; }
+        public GetPreSignedUrlRequest? LastPresignedRequest { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IAmazonS3.PutObjectAsync) && args is { Length: > 0 } && args[0] is PutObjectRequest putReq)
+            {
+                LastPutRequest = putReq;
+                return Task.FromResult(new PutObjectResponse());
+            }
+
+            if (targetMethod?.Name == nameof(IAmazonS3.GetPreSignedURL) && args is { Length: > 0 } && args[0] is GetPreSignedUrlRequest preReq)
+            {
+                LastPresignedRequest = preReq;
+                return $"https://mock-presigned/{preReq.BucketName}/{preReq.Key}";
+            }
+
+            return null;
+        }
     }
 }

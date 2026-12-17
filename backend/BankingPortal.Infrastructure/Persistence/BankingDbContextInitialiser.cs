@@ -2,6 +2,7 @@ using BankingPortal.Application.Common.Interfaces;
 using BankingPortal.Domain.Entities;
 using BankingPortal.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace BankingPortal.Infrastructure.Persistence;
@@ -10,15 +11,18 @@ public class BankingDbContextInitialiser
 {
     private readonly BankingDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<BankingDbContextInitialiser> _logger;
 
     public BankingDbContextInitialiser(
         BankingDbContext context,
         IPasswordHasher passwordHasher,
+        IConfiguration configuration,
         ILogger<BankingDbContextInitialiser> logger)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -26,14 +30,14 @@ public class BankingDbContextInitialiser
     {
         try
         {
-            if (_context.Database.IsSqlServer())
+            if (_context.Database.IsRelational())
             {
                 await _context.Database.MigrateAsync();
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "An error occurred while applying database migrations. If SQL Server is not currently reachable, migrations can be applied once the database engine is online.");
+            _logger.LogWarning(ex, "An error occurred while applying database migrations. If the database server is not currently reachable, migrations can be applied once the engine is online.");
         }
     }
 
@@ -115,44 +119,60 @@ public class BankingDbContextInitialiser
             _logger.LogInformation("Seeded default wealth management banking products.");
         }
 
-        // 2. Seed Default Support Agent if missing
+        // 2. Seed Support Agent from environment variable if missing
+        var agentPassword = _configuration["Seed:AgentPassword"];
         if (!await _context.Users.AnyAsync(u => u.Email == "agent.marcus@smartbank.internal"))
         {
-            var agent = new User
+            if (!string.IsNullOrWhiteSpace(agentPassword))
             {
-                Id = Guid.NewGuid(),
-                Email = "agent.marcus@smartbank.internal",
-                NormalizedEmail = "AGENT.MARCUS@SMARTBANK.INTERNAL",
-                FullName = "Marcus Vance",
-                PhoneNumber = "+1-555-0210",
-                PasswordHash = _passwordHasher.HashPassword("AgentPassword123!"),
-                Role = UserRole.SupportAgent,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            _context.Users.Add(agent);
-            hasChanges = true;
-            _logger.LogInformation("Seeded demo Support Agent account (agent.marcus@smartbank.internal).");
+                var agent = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Email = "agent.marcus@smartbank.internal",
+                    NormalizedEmail = "AGENT.MARCUS@SMARTBANK.INTERNAL",
+                    FullName = "Marcus Vance",
+                    PhoneNumber = "+1-555-0210",
+                    PasswordHash = _passwordHasher.HashPassword(agentPassword),
+                    Role = UserRole.SupportAgent,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Users.Add(agent);
+                hasChanges = true;
+                _logger.LogInformation("Seeded Support Agent account (agent.marcus@smartbank.internal) from Seed__AgentPassword.");
+            }
+            else
+            {
+                _logger.LogWarning("Seed__AgentPassword is not configured; skipping Support Agent account seeding.");
+            }
         }
 
-        // 3. Seed Default Admin if missing
+        // 3. Seed Operations Administrator from environment variable if missing
+        var adminPassword = _configuration["Seed:AdminPassword"];
         if (!await _context.Users.AnyAsync(u => u.Email == "admin.elena@smartbank.internal"))
         {
-            var admin = new User
+            if (!string.IsNullOrWhiteSpace(adminPassword))
             {
-                Id = Guid.NewGuid(),
-                Email = "admin.elena@smartbank.internal",
-                NormalizedEmail = "ADMIN.ELENA@SMARTBANK.INTERNAL",
-                FullName = "Elena Rostova",
-                PhoneNumber = "+1-555-0300",
-                PasswordHash = _passwordHasher.HashPassword("AdminPassword123!"),
-                Role = UserRole.Admin,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
-            _context.Users.Add(admin);
-            hasChanges = true;
-            _logger.LogInformation("Seeded demo Operations Administrator account (admin.elena@smartbank.internal).");
+                var admin = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Email = "admin.elena@smartbank.internal",
+                    NormalizedEmail = "ADMIN.ELENA@SMARTBANK.INTERNAL",
+                    FullName = "Elena Rostova",
+                    PhoneNumber = "+1-555-0300",
+                    PasswordHash = _passwordHasher.HashPassword(adminPassword),
+                    Role = UserRole.Admin,
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Users.Add(admin);
+                hasChanges = true;
+                _logger.LogInformation("Seeded Operations Administrator account (admin.elena@smartbank.internal) from Seed__AdminPassword.");
+            }
+            else
+            {
+                _logger.LogWarning("Seed__AdminPassword is not configured; skipping Administrator account seeding.");
+            }
         }
 
         if (hasChanges)

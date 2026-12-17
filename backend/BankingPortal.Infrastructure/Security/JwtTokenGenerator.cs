@@ -20,7 +20,8 @@ public class JwtTokenGenerator : IJwtTokenGenerator
 
     public string GenerateAccessToken(User user)
     {
-        var secret = _configuration["Jwt:Secret"] ?? "SuperSecretKeyForBankingPortalSecurityNeedsToBeAtLeast32BytesLong!";
+        var isProduction = SecurityConfigurationValidator.IsProductionMode(_configuration);
+        var secret = SecurityConfigurationValidator.ResolveJwtSecret(_configuration, isProduction);
         var issuer = _configuration["Jwt:Issuer"] ?? "SmartBankingPortalAPI";
         var audience = _configuration["Jwt:Audience"] ?? "SmartBankingPortalClients";
         var expiryMinutesStr = _configuration["Jwt:ExpirationMinutes"] ?? "60";

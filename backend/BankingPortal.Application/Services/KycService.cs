@@ -5,6 +5,7 @@ using BankingPortal.Application.DTOs.KYC;
 using BankingPortal.Domain.Entities;
 using BankingPortal.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BankingPortal.Application.Services;
 
@@ -24,15 +25,22 @@ public class KycService : IKycService
 {
     private readonly IBankingDbContext _context;
     private readonly IFileStorageService _storageService;
+    private readonly KycQuotaSettings _quotaSettings;
 
-    public KycService(IBankingDbContext context, IFileStorageService storageService)
+    public KycService(
+        IBankingDbContext context,
+        IFileStorageService storageService,
+        IOptions<KycQuotaSettings>? quotaOptions = null)
     {
         _context = context;
         _storageService = storageService;
+        _quotaSettings = quotaOptions?.Value ?? new KycQuotaSettings();
     }
 
     public async Task<KycDocumentResponse> RegisterKycMetadataAsync(Guid customerId, RegisterKycMetadataRequest request, CancellationToken ct = default)
     {
+        await EnforceStorageQuotasAsync(customerId, request.FileSizeBytes, ct);
+
         if (request.ApplicationId.HasValue)
         {
             await ValidateApplicationOwnershipAsync(request.ApplicationId.Value, customerId, ct);
@@ -126,6 +134,9 @@ public class KycService : IKycService
         // 2. Validate binary magic bytes
         KycFileValidator.ValidateFileContent(fileStream, originalFileName);
 
+        // 2b. Enforce per-customer document count and global storage quota safeguards
+        await EnforceStorageQuotasAsync(customerId, fileSizeBytes, ct);
+
         // 3. Verify application ownership if specified
         if (applicationId.HasValue)
         {
@@ -185,6 +196,9 @@ public class KycService : IKycService
 
         // 1. Validate file metadata
         KycFileValidator.ValidateFileMetadata(request.OriginalFileName, request.ContentType, request.FileSizeBytes);
+
+        // 1b. Enforce per-customer document count and global storage quota safeguards
+        await EnforceStorageQuotasAsync(customerId, request.FileSizeBytes, ct);
 
         // 2. Validate application ownership if specified
         if (request.ApplicationId.HasValue)
@@ -438,6 +452,33 @@ public class KycService : IKycService
 
         await _context.SaveChangesAsync(ct);
         return MapToResponse(document);
+    }
+
+    private async Task EnforceStorageQuotasAsync(Guid customerId, long incomingFileSizeBytes, CancellationToken ct)
+    {
+        if (_quotaSettings.MaxDocumentsPerCustomer > 0)
+        {
+            var customerDocumentCount = await _context.KYCDocuments
+                .CountAsync(d => d.CustomerId == customerId, ct);
+
+            if (customerDocumentCount >= _quotaSettings.MaxDocumentsPerCustomer)
+            {
+                throw new ValidationException(
+                    $"Maximum KYC document quota ({_quotaSettings.MaxDocumentsPerCustomer} documents per client) reached. Delete an unverified document before uploading another.");
+            }
+        }
+
+        if (_quotaSettings.MaxGlobalStorageBytes > 0)
+        {
+            var currentGlobalBytes = await _context.KYCDocuments
+                .SumAsync(d => (long?)d.FileSizeBytes, ct) ?? 0L;
+
+            if (currentGlobalBytes + incomingFileSizeBytes > _quotaSettings.MaxGlobalStorageBytes)
+            {
+                throw new ValidationException(
+                    "Global KYC storage capacity safeguard reached. Please contact support to archive old demo records.");
+            }
+        }
     }
 
     private async Task ValidateApplicationOwnershipAsync(Guid applicationId, Guid customerId, CancellationToken ct)
