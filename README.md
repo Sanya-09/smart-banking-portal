@@ -1,204 +1,262 @@
-# Smart Banking Portal with AI-Powered Customer Support
-### Wealth Management (WM) Pre-Joining Assessment
+# Smart Banking Portal
 
-[![Phase](https://img.shields.io/badge/Phase-7%20Containerization%20%26%20Deployment-success.svg)](#current-development-phase)
-[![Frontend](https://img.shields.io/badge/Frontend-React%20%7C%20TypeScript%20%7C%20Vite%20%7C%20Tailwind-teal.svg)](#technology-stack)
-[![Backend](https://img.shields.io/badge/Backend-ASP.NET%20Core%208%20%7C%20Clean%20Architecture-163A5F.svg)](#technology-stack)
-[![Database](https://img.shields.io/badge/Database-Microsoft%20SQL%20Server%20%7C%20Port%201433-blue.svg)](#database-integration)
-[![Cloud Storage](https://img.shields.io/badge/Storage-AWS%20S3%20%7C%20ap--southeast--2-orange.svg)](#cloud-storage)
-[![Docker](https://img.shields.io/badge/Docker-Multi--stage%20%7C%20Compose%20v5-blue.svg)](#containerization)
-[![Tests](https://img.shields.io/badge/Tests-70%20Passed-success.svg)](#automated-testing)
+**Wealth Management Onboarding, Private KYC Compliance Vault & Multi-Role Support Platform**
 
----
+[![Backend](https://img.shields.io/badge/Backend-ASP.NET%20Core%208%20%7C%20Clean%20Architecture-163A5F.svg)](#7-high-level-architecture)
+[![Frontend](https://img.shields.io/badge/Frontend-React%2018%20%7C%20TypeScript%20%7C%20Vite-teal.svg)](#6-technology-stack)
+[![Database](https://img.shields.io/badge/Database-Neon%20PostgreSQL%20%7C%20SQL%20Server-blue.svg)](#9-database--storage-overview)
+[![Storage](https://img.shields.io/badge/Object%20Storage-Backblaze%20B2%20%7C%20AWS%20S3-orange.svg)](#9-database--storage-overview)
+[![Tests](https://img.shields.io/badge/Backend%20Tests-84%2F84%20Passed-success.svg)](#14-testing-instructions--verified-results)
 
-## 1. Project Overview & Assessment Context
-
-The **Smart Banking Portal** is an enterprise-grade, secure, full-stack financial services application engineered as part of the **Wealth Management (WM) Pre-Joining Assessment**. The application brings together high-net-worth customer self-service capabilities and an intelligence-augmented support command center within a unified, role-governed platform.
-
-### Current Status: PHASE 7 COMPLETED & VERIFIED
-- **Phase 1 (Foundation):** Established monorepo, Clean Architecture solution, and full documentation baseline.
-- **Phase 2 (Database & REST APIs):** Implemented 11 Domain entities, `BankingDbContext`, EF Core migrations (`InitialCreate`), PBKDF2 password hashing, JWT Bearer authentication, refresh token rotation, customer data isolation, and full RESTful controllers.
-- **Phase 2 Validation (Live SQL Server Integration):** Deployed containerized Microsoft Azure SQL Edge on port 1433, executed EF Core migration `InitialCreate`, verified table creation and foreign key constraints, verified automatic product seed data, and executed full end-to-end live API verification tests against `http://localhost:5000` with 100% pass rate.
-- **Phase 3 (Customer Banking Portal UI & Workflows):** Built the complete customer-facing Single Page Application in React, TypeScript, and Tailwind CSS. Implemented customer authentication, portfolio dashboard, wealth product catalog with category filters, multi-step application wizard, real-time application tracker, KYC compliance registration, support inquiries queue with chronological conversational threads, and client profile/investor suitability management.
-- **Phase 4 (Support Agent & Admin Operations Dashboard):** Built role-based operations interfaces for Support Agents and Administrators. Includes triage dashboards, multi-criteria ticket queues, one-click ticket claiming, 2-column ticket workspace with rich Customer Context Panel, administrative reassignment modal, and staff workload management.
-- **Phase 5 (AI-Powered Customer Support Assistant):** Engineered an enterprise-grade AI Copilot (`AiAssistantDock`) docked inside the ticket workspace. Integrates configurable LLM providers (`ILlmProvider` / `OpenAiCompatibleLlmProvider`), conversation summarization, sentiment and urgency classification, intent and category recommendations, contextual response suggestions (Concise, Professional, Detailed), and next-best actions. Enforces strict human-in-the-loop controls, customer data minimization, prompt injection protections (`<CUSTOMER_CONVERSATION>` XML isolation), and SQL Server persistence in `Ticket_AI_Metrics` with audit trails.
-- **Phase 6 (Secure AWS S3 Integration for KYC Document Storage):** Integrated secure AWS S3 binary document storage in Clean Architecture (`IFileStorageService` in Application, `S3StorageService` in Infrastructure with `AWSSDK.S3`). Implemented physical binary streaming upload (`POST /api/kyc/upload`), pre-signed upload URL generation (`POST /api/kyc/upload-url`, 15-min expiry), upload confirmation (`POST /api/kyc/{id}/confirm-upload`), secure pre-signed download URLs (`GET /api/kyc/{id}/download-url`, 15-min expiry with Content-Disposition attachment), and document deletion (`DELETE /api/kyc/{id}`). Enforces multi-layer validation (PDF, JPEG, PNG <= 10MB), binary magic-byte inspection (`%PDF-`, JPEG, PNG headers), unguessable structured object keys (`kyc/{customerId}/{documentId}_{guid}.{ext}`), SSE-S3 encryption at rest, customer tenant isolation, and full audit logging.
-- **Review Workflows (Underwriting & Compliance):** Implemented multi-tier Application Underwriting (`PATCH /api/applications/{id}/review`) and KYC Document Review (`PATCH /api/kyc/{id}/review`) with mandatory notes/reasons validation, automatic customer profile tier advancement (`Tier1_BasicVerified`), and customer deletion protection on verified records.
-- **Phase 7 (Containerization, Deployment Preparation & Assessment Submission):** Engineered multi-stage production Dockerfiles for ASP.NET Core 8 Web API (`backend/Dockerfile`, non-root user `app`, 99.5MB compressed) and React/Nginx SPA (`frontend/Dockerfile`, Nginx reverse proxy, 22MB compressed). Authored `docker-compose.yml` orchestrating SQL Server, backend API, and frontend client with health checks. Verified 10/10 automated tests against the running containerized stack including live AWS S3 integration. Authored production deployment guide (`docs/DEPLOYMENT_GUIDE.md`) for AWS ECS Fargate, ECR, and IAM Task Roles with zero committed credentials.
-- **Live Servers:** Microsoft SQL Server (`localhost:1433`), Backend API (`http://localhost:5001`), and Frontend Vite dev server (`http://localhost:3000`) are actively running.
+- **Live Web Application:** https://smart-banking-portal.onrender.com
+- **Live Backend Health Endpoint:** https://smart-banking-api-4dr6.onrender.com/health
+- **GitHub Repository:** https://github.com/Sanya-09/smart-banking-portal
 
 ---
 
-## 2. Live Server Endpoints
+## 1. Introduction
 
-| Service | Local URL / Port | Status | Description |
-| :--- | :--- | :--- | :--- |
-| **Microsoft SQL Server** | `localhost:1433` | **Active** (Docker) | Microsoft Azure SQL Edge Engine |
-| **Backend API** | `http://localhost:5001` | **Active** (Kestrel) | Core ASP.NET Core 8 RESTful API (Port 5001 avoids macOS AirPlay 5000 collision) |
-| **Interactive Swagger UI** | `http://localhost:5001/swagger` | **Active** (200 OK) | OpenAPI 3.0 testing dashboard with JWT Bearer auth |
-| **Health Check** | `http://localhost:5001/health` | **Active** (200 OK) | Live health status ("Healthy") |
-| **Frontend Client** | `http://localhost:3000` | **Active** (Vite) | Single-page application dev server |
+The **Smart Banking Portal** is a full-stack wealth management onboarding, Know Your Customer (KYC) document compliance, product underwriting, and client support platform built with **ASP.NET Core 8** (Clean Architecture) and **React 18 + TypeScript**. It unifies self-service client onboarding, private S3-compatible document storage, role-isolated staff servicing, and administrative underwriting oversight into a single containerized web application.
 
 ---
 
-## 3. Implemented Backend API Endpoints (Phase 2)
+## 2. Problem Statement
 
-| Resource | Method & Path | Description |
+Digital wealth platforms often fragment client onboarding across disconnected systems:
+- Product applications, suitability assessments, identity documents, and support inquiries sit in separate tools.
+- Handling KYC documents via email or storing binary files directly inside SQL tables creates security and backup-bloat risks.
+- Support agents lack real-time visibility into a client's risk tolerance, active applications, and KYC tier while answering tickets.
+- Hardcoding a single cloud database or storage vendor limits portability between local/enterprise SQL Server + AWS S3 and zero-cost cloud demonstrations.
+
+---
+
+## 3. Key Objectives
+
+1. Deliver isolated, role-governed workspaces for **Customers**, **Support Agents**, and **Administrators**.
+2. Enforce stateless JWT Bearer authentication with SHA-256 refresh token rotation, PBKDF2 credential hashing, and strict customer tenant isolation.
+3. Protect sensitive KYC documents using private object storage, magic-byte validation, storage quotas, and 15-minute presigned URLs.
+4. Maintain dual database portability (**PostgreSQL** and **Microsoft SQL Server**) and dual S3 storage support (**Backblaze B2** and **AWS S3**) purely via configuration.
+5. Validate system behavior with automated unit/integration tests, TypeScript checks, container builds, and 3-role live browser acceptance testing.
+
+---
+
+## 4. Main Features
+
+- **Customer Suitability & Registration:** Self-service registration initializing a `CustomerProfile` (`Tier0_Unverified`, `RiskTolerance.Moderate`) with editable income, occupation, address, and risk profile.
+- **Wealth Product Catalog & Underwriting:** 4 seeded active wealth products, minimum-deposit validation, application status tracking (`Submitted` -> `UnderReview` -> `Approved` / `Rejected`), and officer review notes with decision timestamps.
+- **Private KYC Document Vault:** Supports `.pdf`, `.jpg`, `.jpeg`, `.png` (`<= 10 MB`), verifies file extensions, MIME types, and binary magic bytes, enforces quotas (`10` docs/customer, `500 MB` global), blocks customers from verifying their own documents or deleting `Verified` records, and automatically promotes verified clients to `Tier1_BasicVerified`.
+- **Support Tickets & Customer 360 Context:** Threaded inquiries, queue claiming (`Open` -> `In_Progress`), status/priority management, Customer 360 sidebar context, Admin workload metrics, and cross-agent ticket reassignment.
+- **Configurable AI Copilot Adapter:** Implemented in `AiAssistantService` + `OpenAiCompatibleLlmProvider` + `AiAssistantDock` (passing 11 mocked unit tests); intentionally disabled in the free live demo when `AI__ApiKey` is blank (returns fail-closed `HTTP 503`).
+
+---
+
+## 5. User Roles
+
+| Role | Access Scope | Primary Capabilities |
 | :--- | :--- | :--- |
-| **Auth** | `POST /api/auth/register` | Customer registration with PBKDF2 password hashing & default profile |
-| **Auth** | `POST /api/auth/login` | Secure authentication issuing JWT access token & 64-byte refresh token |
-| **Auth** | `POST /api/auth/refresh` | Refresh token rotation issuing new access and refresh tokens |
-| **Auth** | `POST /api/auth/logout` | Revokes active refresh token |
-| **Customer** | `GET /api/customers/me` | Returns authenticated customer profile |
-| **Customer** | `PUT /api/customers/me` | Updates customer profile details |
-| **Products** | `GET /api/products` | Lists active wealth management products (supports `?category=`) |
-| **Products** | `GET /api/products/{id}` | Retrieves specific product by GUID |
-| **Applications** | `POST /api/applications` | Submits wealth product application (validates minimum deposit) |
-| **Applications** | `GET /api/applications` | Lists applications (customer sees own; agent sees all) |
-| **Applications** | `GET /api/applications/{id}`| Retrieves application details (enforces customer tenant isolation) |
-| **KYC** | `GET /api/kyc` | Lists KYC documents (customer sees own; agent sees all) |
-| **KYC** | `POST /api/kyc` | Registers KYC document metadata (backward-compatible) |
-| **KYC** | `POST /api/kyc/upload` | Physical binary upload (PDF/JPEG/PNG <= 10MB) to AWS S3 with magic byte checks |
-| **KYC** | `POST /api/kyc/upload-url` | Generates pre-signed S3 upload PUT URL (15 min expiry) |
-| **KYC** | `POST /api/kyc/{id}/confirm-upload`| Verifies direct S3 upload completion |
-| **KYC** | `GET /api/kyc/{id}/download-url` | Generates pre-signed S3 download GET URL (15 min expiry with attachment header) |
-| **KYC** | `DELETE /api/kyc/{id}` | Deletes document from S3 and SQL Server (Customer unverified; Admin all) |
-| **Tickets** | `POST /api/tickets` | Creates support ticket and initial conversational message |
-| **Tickets** | `GET /api/tickets` | Lists tickets (customer sees own; agent sees all) |
-| **Tickets** | `GET /api/tickets/{id}` | Retrieves ticket thread (enforces customer tenant isolation) |
-| **Tickets** | `POST /api/tickets/{id}/messages` | Appends message to ticket thread |
-| **Tickets** | `PATCH /api/tickets/{id}/status` | Updates ticket lifecycle status (`SupportAgent`, `Admin`) |
-| **Tickets** | `PATCH /api/tickets/{id}/priority` | Updates ticket priority level (`SupportAgent`, `Admin`) |
-| **Tickets** | `POST /api/tickets/{id}/claim` | Assigns unassigned ticket to current agent (`SupportAgent`, `Admin`) |
-| **Tickets** | `GET /api/tickets/{id}/customer-context` | Aggregates client profile, applications, KYC, and tickets (`SupportAgent`, `Admin`) |
-| **AI Copilot** | `POST /api/tickets/{id}/ai/analyze` | Generates summary, sentiment, category, next actions (`SupportAgent`, `Admin`) |
-| **AI Copilot** | `GET /api/tickets/{id}/ai/analysis` | Retrieves persisted AI analysis metrics (`SupportAgent`, `Admin`) |
-| **AI Copilot** | `POST /api/tickets/{id}/ai/suggest-reply` | Contextual draft replies (Concise, Professional, Detailed) (`SupportAgent`, `Admin`) |
-| **AI Copilot** | `POST /api/tickets/{id}/ai/apply-category` | Explicit human acceptance of suggested category (`SupportAgent`, `Admin`) |
-| **Admin** | `GET /api/admin/metrics` | Executive KPIs and enterprise triage metrics (`Admin`) |
-| **Admin** | `GET /api/admin/agents` | Support staff directory with active workload balance ratings (`SupportAgent`, `Admin`) |
-| **Admin** | `PUT /api/tickets/{id}/assign` | Reassigns ticket to target agent (`Admin`) |
-| **Diagnostics** | `GET /health` | Health check probe |
-| **Documentation** | `GET /swagger` | Swagger UI & OpenAPI 3.0 documentation |
+| **`Customer`** | Own records only (`403` cross-tenant) | Manage suitability profile, browse products, submit applications, upload/download/delete own unverified KYC docs, open and reply to support tickets. |
+| **`SupportAgent`** | Queue & compliance review (`403` on Admin metrics/assign/delete) | Claim unassigned tickets, view Customer 360 context, reply to inquiries, update ticket status/priority, verify/reject KYC documents, review applications. |
+| **`Admin`** | Platform-wide oversight | View system ticket metrics (`/api/admin/metrics`), view staff workloads (`/api/admin/agents`), reassign tickets, finalize application approvals/rejections, delete any KYC record. |
 
 ---
 
-## 4. Technology Stack
+## 6. Technology Stack
 
-| Domain | Technologies |
-| :--- | :--- |
-| **Frontend** | React.js (v18+), TypeScript, Vite, Tailwind CSS, React Router (v6+), Axios, Lucide React, Recharts |
-| **Backend** | ASP.NET Core Web API (.NET 8 LTS), C#, Entity Framework Core (.NET 8), ASP.NET Core Identity & JWT |
-| **Database** | Microsoft SQL Server (Containerized Azure SQL Edge, EF Core Migrations, Idempotent script in `docs/migrations.sql`) |
-| **AI Copilot** | Provider abstraction (`ILlmProvider` / `OpenAiCompatibleLlmProvider`), OpenAI / Azure OpenAI Service, prompt injection protections (`<CUSTOMER_CONVERSATION>` XML isolation), customer data minimization |
-| **Cloud Storage** | AWS S3 / Azure Blob Storage abstraction with local disk fallback (Planned Phase 6) |
+- **Backend:** `.NET 8.0`, ASP.NET Core Web API, Entity Framework Core `8.0.11`, Swashbuckle `6.6.2`, `AWSSDK.S3` `3.7.410.1`, xUnit `2.9.2`
+- **Frontend:** React `18.3.1`, TypeScript `5.6.3`, Vite `6.0.7`, React Router `6.28.1`, Axios `1.7.9`, Tailwind CSS `3.4.17`, Lucide React, Recharts
+- **Databases:** `Npgsql.EntityFrameworkCore.PostgreSQL` `8.0.11` (live on Neon PostgreSQL 18.7) & `Microsoft.EntityFrameworkCore.SqlServer` `8.0.11`
+- **Object Storage:** Backblaze B2 (S3-compatible private bucket in live demo) & AWS S3 (`ap-southeast-2` preserved)
+- **Containers & Cloud Hosting:** Multi-stage Docker (`backend/Dockerfile`, `frontend/Dockerfile`), Nginx `1.27-alpine`, Docker Compose, Render Free Tier
 
 ---
 
-## 5. Repository Structure
+## 7. High-Level Architecture
 
+```mermaid
+flowchart LR
+    Users["Browser (Customer / Agent / Admin)"] -->|"HTTPS SPA"| FE["Render Static Site / Nginx (React 18 + Vite)"]
+    Users -->|"HTTPS REST + Bearer JWT"| API["Render Docker Web Service (ASP.NET Core 8)"]
+    FE -.->|"VITE_API_BASE_URL"| API
+    API -->|"Npgsql TLS / SqlClient (EF Core 8)"| DB[("Neon PostgreSQL / SQL Server")]
+    API -->|"AWSSDK.S3 + 15m Presign"| Vault[("Backblaze B2 / AWS S3 Private Bucket")]
+    Users -->|"15-min Presigned HTTPS GET"| Vault
 ```
+
+---
+
+## 8. Application Modules & Repository Structure
+
+```text
 smart-banking-portal/
-│
-├── frontend/                               # React + TypeScript + Vite SPA
-│   ├── src/
-│   │   ├── api/client.ts                   # Centralized Axios API client with JWT interceptor
-│   │   ├── App.tsx                         # Application shell
-│   │   ├── index.css                       # Tailwind CSS directives
-│   │   ├── main.tsx                        # React application entry point
-│   │   └── vite-env.d.ts                   # Environment type declarations
-│   ├── index.html                          # Single page HTML entry
-│   ├── package.json                        # Frontend dependencies & scripts
-│   ├── tailwind.config.js                  # Banking design tokens
-│   ├── vite.config.ts                      # Vite build configuration (Port 3000)
-│   └── .env.example                        # Frontend environment variables template
-│
-├── backend/                                # ASP.NET Core Web API Solution (.NET 8)
-│   ├── BankingPortal.sln                   # Visual Studio Solution File (5 projects)
-│   ├── verify_live_api.py                  # End-to-end automated live API & database test suite
-│   ├── BankingPortal.API/                  # Presentation API Host Project
-│   │   ├── Controllers/                    # Auth, Customers, Products, Applications, KYC, Tickets
-│   │   ├── Middleware/                     # ExceptionHandlingMiddleware
-│   │   ├── Services/                       # CurrentUserService
-│   │   └── Program.cs                      # Application composition root, DI & Swagger
-│   ├── BankingPortal.Application/          # Application Business Logic Layer
-│   │   ├── Common/Interfaces/              # IBankingDbContext, IJwtTokenGenerator, IPasswordHasher
-│   │   ├── Common/Exceptions/              # Validation, NotFound, Unauthorized, Forbidden, Conflict
-│   │   ├── DTOs/                           # Request/Response contracts
-│   │   └── Services/                       # AuthService, CustomerService, ProductService, etc.
-│   ├── BankingPortal.Domain/               # Core Enterprise Domain Layer
-│   │   ├── Entities/                       # 11 Domain Entities
-│   │   └── Enums/                          # 6 Domain Enums
-│   ├── BankingPortal.Infrastructure/       # Technical & Persistence Infrastructure
-│   │   ├── Persistence/                    # BankingDbContext & BankingDbContextInitialiser
-│   │   ├── Persistence/Configurations/     # 11 Fluent API Configurations
-│   │   ├── Persistence/Migrations/         # InitialCreate EF Core Migration & ModelSnapshot
-│   │   └── Security/                       # PBKDF2 PasswordHasher & JwtTokenGenerator
-│   └── BankingPortal.Tests/                # Automated Test Suite (14 tests)
-│       ├── SecurityTests.cs                # Hasher & JWT claims validation
-│       ├── AuthServiceTests.cs             # Registration, login, refresh rotation tests
-│       ├── ApplicationAndTicketTests.cs    # Application rules & customer data isolation tests
-│       └── LiveDatabaseTests.cs            # Live SQL Server schema, table count, FKs & seed tests
-│
-├── docs/                                   # Mandatory Architecture & Project Documentation
-│   ├── PROJECT_REQUIREMENTS.md             # Functional & non-functional requirements
-│   ├── ARCHITECTURE.md                     # Clean architecture deep-dive & Mermaid diagrams
-│   ├── DATABASE_DESIGN.md                  # Relational schema, Mermaid ER diagram & indexing
-│   ├── API_DOCUMENTATION.md                # REST API endpoints, DTO contracts & status codes
-│   ├── DEMO_GUIDE.md                       # Evaluator run guide & step-by-step API curl examples
-│   ├── IMPLEMENTATION_STATUS.md            # Progress tracker & multi-phase roadmap
-│   ├── SECURITY.md                         # Security architecture, PII masking & compliance
-│   └── migrations.sql                      # Production-ready idempotent SQL Server migration script
-│
-├── .gitignore                              # Comprehensive monorepo gitignore
-├── .env.example                            # Root environment configuration template
-└── README.md                               # Project documentation entry point
+├── backend/
+│   ├── BankingPortal.Domain/           # 11 entities (User, CustomerProfile, Application, KYCDocument, Ticket, etc.) & 6 enums
+│   ├── BankingPortal.Application/      # Business services, DTOs, interfaces, KycFileValidator & KycQuotaSettings
+│   ├── BankingPortal.Infrastructure/   # BankingDbContext (SQL Server), PostgresBankingDbContext, S3StorageService, Security, AI
+│   ├── BankingPortal.API/              # 9 REST controllers, ExceptionHandlingMiddleware, rate limiting, CORS, /health
+│   ├── BankingPortal.Tests/            # xUnit test suite (84 passing tests)
+│   └── Dockerfile                      # Non-root .NET 8 production image tuned for 512 MB RAM containers
+├── frontend/
+│   ├── src/api/                        # Axios client (65s timeout + refresh interceptor) & typed resource modules
+│   ├── src/components/                 # Navbar, Sidebar, CustomerLayout, AiAssistantDock, common UI primitives
+│   ├── src/pages/                      # auth/, customer/, agent/, admin/ views
+│   ├── src/routes/                     # AppRoutes.tsx & role-enforced ProtectedRoute.tsx
+│   ├── public/_redirects               # SPA fallback rule (/* /index.html 200)
+│   ├── nginx.conf                      # Nginx SPA routing, security headers & /api reverse proxy
+│   └── Dockerfile                      # Multi-stage Node 20 -> Nginx 1.27 image
+├── docs/
+│   ├── project-documentation/          # 13-chapter comprehensive technical documentation package
+│   ├── SMART_BANKING_PORTAL_EXECUTIVE_SUMMARY.md
+│   └── INCEDO_*.md                     # Demonstration script, timed flow & recording checklist
+├── docker-compose.yml                  # Local SQL Server + API + Nginx stack
+├── render.yaml                         # Render Free deployment Blueprint reference
+└── .env.example                        # Environment placeholder template (no secrets)
 ```
 
 ---
 
-## 6. Comprehensive Project Documentation
+## 9. Database & Storage Overview
 
-Explore the detailed architecture and technical specifications in the [docs/](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs) directory:
-
-1. [docs/PROJECT_REQUIREMENTS.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/PROJECT_REQUIREMENTS.md): Complete functional and non-functional specifications.
-2. [docs/ARCHITECTURE.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/ARCHITECTURE.md): Multi-tier architecture, Clean Architecture dependency flow, storage patterns, and sequence diagrams.
-3. [docs/DATABASE_DESIGN.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/DATABASE_DESIGN.md): Normalized relational schema, Mermaid ER diagram, field dictionaries, and migration instructions.
-4. [docs/API_DOCUMENTATION.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/API_DOCUMENTATION.md): RESTful endpoint catalog covering Auth, Customers, Products, Applications, KYC, and Tickets.
-5. [docs/DEMO_GUIDE.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/DEMO_GUIDE.md): Evaluator run guide, step-by-step API requests, and live URLs.
-6. [docs/IMPLEMENTATION_STATUS.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/IMPLEMENTATION_STATUS.md): Real-time progress dashboard tracking completed Phase 2 deliverables and pending roadmaps.
-7. [docs/SECURITY.md](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/SECURITY.md): Threat modeling, password hashing, JWT rotation, and customer tenant isolation.
-8. [docs/migrations.sql](file:///Users/sanyaagarwal/Desktop/INCEDO%20/project/docs/migrations.sql): Idempotent SQL script for Microsoft SQL Server.
+- **Relational Tables (11 Domain Tables + `__EFMigrationsHistory`):** `Users`, `CustomerProfiles`, `RefreshTokens`, `BankingProducts`, `Applications`, `KYC_Documents`, `Tickets`, `TicketMessages`, `Ticket_AI_Metrics`, `Notifications` *(schema-only)*, and `AuditLogs`.
+- **Dual Provider Switching:** Controlled via `Database__Provider` (`PostgreSQL` or `SqlServer`). Separate EF Core migrations live under `Persistence/PostgresMigrations/` (`InitialPostgresCreate`) and `Persistence/Migrations/` (`InitialCreate`).
+- **Private KYC Storage (`S3StorageService`):** Objects are stored with opaque keys (`kyc/{customerId}/{docId}_{guid}.{ext}`) inside a private bucket with anonymous/public access denied (`401`/`403`) and served strictly via 15-minute presigned URLs.
 
 ---
 
-## 7. Current Development Phase Roadmap
+## 10. Security Features
 
-- **Phase 1: Project Foundation & Baseline Architecture** (*Completed*)
-- **Phase 2: Database Schema, EF Core, Authentication & Core REST APIs** (*Completed & Verified*)
-- **Phase 2 Validation: Live SQL Server Integration & E2E API Verification** (*Completed & Verified*)
-- **Phase 3: Customer Banking Portal & Customer Workflows** (*Completed & Verified*)
-- **Phase 4: Support Agent Dashboard & Ticket Triage** (*Pending Approval*)
-- **Phase 5: AI Assistant Integration (Summarization, Sentiment, Response, Actions)** (*Pending*)
-- **Phase 6: End-to-End Integration & Security Audit** (*Pending*)
-- **Phase 7: Cloud Readiness, Containerization & Final Sign-Off** (*Pending*)
+- **PBKDF2 Password Hashing:** `100,000` iterations of HMAC-SHA256 with unique 16-byte salts and constant-time comparison (`PasswordHasher`).
+- **JWT + Refresh Token Rotation:** 60-minute `HMAC-SHA256` access tokens + single-use 64-byte opaque refresh tokens stored as SHA-256 hashes (`RefreshTokens`); reuse of revoked tokens returns `401`.
+- **Production Startup Validation:** `SecurityConfigurationValidator` aborts startup in `Production` if `Jwt__Secret` (`>= 32` chars) or `ConnectionStrings__DefaultConnection` is missing or contains placeholder text.
+- **API Hardening:** Swagger UI & OpenAPI JSON return `404` when `Swagger__Enabled=false`; CORS allows only configured frontend origin(s); fixed-window rate limits throttle `auth` (`20/min`) and `kyc-upload` (`15/min`).
+- **Staff Account Safety:** `agent.marcus` and `admin.elena` accounts are seeded only if `Seed__AgentPassword` / `Seed__AdminPassword` environment variables are provided; zero demo staff passwords exist in the production frontend bundle.
 
 ---
 
-## 8. Quick Verification Commands
+## 11. Local Setup Instructions
+
+### Prerequisites
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [Node.js 20 LTS](https://nodejs.org/)
+- [Docker Engine & Docker Compose](https://www.docker.com/) (optional for containerized SQL Server + full stack)
+
+### Option A: Docker Compose (Recommended Local Full Stack)
+```bash
+cp .env.example .env
+# Edit .env with your own local DB password and a 32+ char random JWT secret
+docker compose up --build -d
+```
+- Frontend (Nginx): `http://localhost:3000`
+- Backend API: `http://localhost:5001` (health check: `http://localhost:5001/health`)
+
+### Option B: Run Backend & Frontend Locally
+```bash
+# Terminal 1 — Backend API (binds http://localhost:5001 by default)
+dotnet run --project backend/BankingPortal.API/BankingPortal.API.csproj --launch-profile http
+
+# Terminal 2 — Frontend Dev Server (binds http://localhost:3000)
+cd frontend
+npm ci
+npm run dev
+```
+
+---
+
+## 12. Environment Variable Configuration (Placeholders Only)
+
+Refer to [`.env.example`](.env.example) and [`frontend/.env.example`](frontend/.env.example). Never commit `.env` or `.env.*.local` files.
+
+```env
+ASPNETCORE_ENVIRONMENT=Production
+Database__Provider=PostgreSQL
+ConnectionStrings__DefaultConnection=postgresql://<db_user>:<db_password>@<db_host>/<db_name>?sslmode=require
+Jwt__Secret=<cryptographically-random-secret-minimum-32-chars>
+Jwt__Issuer=SmartBankingPortalAPI
+Jwt__Audience=SmartBankingPortalClients
+Seed__AgentPassword=<strong-unique-agent-password>
+Seed__AdminPassword=<strong-unique-admin-password>
+Swagger__Enabled=false
+CORS_ALLOWED_ORIGINS=https://smart-banking-portal.onrender.com
+
+# Storage: Backblaze B2 S3-compatible override (leave ServiceUrl empty for default AWS S3)
+AWS__BucketName=<private-bucket-name>
+AWS__Region=us-west-004
+AWS__ServiceUrl=https://s3.us-west-004.backblazeb2.com
+AWS__ForcePathStyle=true
+AWS_ACCESS_KEY_ID=<storage-key-id>
+AWS_SECRET_ACCESS_KEY=<storage-application-key>
+KYC__MaxDocumentsPerCustomer=10
+KYC__MaxGlobalStorageBytes=524288000
+
+# Optional AI Provider (leave blank to keep AI Copilot safely disabled at HTTP 503)
+AI__ApiKey=
+```
+
+---
+
+## 13. Database Migration Instructions
+
+`Program.cs` executes `Database.MigrateAsync()` automatically at startup for relational providers (`SqlServer` or `PostgreSQL`). To scaffold new migrations:
 
 ```bash
-# 1. Run All Automated Tests (14 passed)
-cd backend
-dotnet test BankingPortal.Tests/BankingPortal.Tests.csproj -m:1
+# SQL Server migration
+dotnet ef migrations add <MigrationName> \
+  --context BankingDbContext \
+  --project backend/BankingPortal.Infrastructure \
+  --startup-project backend/BankingPortal.API \
+  --output-dir Persistence/Migrations
 
-# 2. Run End-to-End Live API & Database Test Script
-python3 backend/verify_live_api.py
-
-# 3. Verify Backend Build
-dotnet build BankingPortal.sln -m:1 --no-restore
-
-# 4. Verify Frontend Build
-cd ../frontend
-npm run build
+# PostgreSQL migration
+Database__Provider=PostgreSQL dotnet ef migrations add <MigrationName> \
+  --context PostgresBankingDbContext \
+  --project backend/BankingPortal.Infrastructure \
+  --startup-project backend/BankingPortal.API \
+  --output-dir Persistence/PostgresMigrations
 ```
+
+---
+
+## 14. Testing Instructions & Verified Results
+
+```bash
+# Run full backend xUnit suite (unit + integration)
+dotnet test backend/BankingPortal.sln --no-restore --verbosity normal
+
+# Run frontend TypeScript check and production Vite build
+./frontend/node_modules/.bin/tsc -p frontend/tsconfig.json --noEmit
+npm --prefix frontend run build
+```
+
+### Verified Verification Summary
+- **Backend Automated Tests:** **84 / 84 PASSED** (`0` failed, `0` skipped) covering auth, JWT rotation, RBAC, tenant isolation, underwriting & KYC review workflows, file validation & quotas, AWS S3 / Backblaze B2 client config, AI fail-closed behavior (`503`), and relational schema verification.
+- **Frontend TypeScript & Build:** `tsc --noEmit` (`0` errors) and Vite production bundle (`1,683` modules compiled cleanly).
+- **Live Cloud Integration & Browser Acceptance:** Verified against live Neon PostgreSQL, private Backblaze B2 (SHA-256 download verification + anonymous `401` denial + delete `404`), and live Render URLs across Customer, Support Agent, and Admin browser sessions (`0` uncaught JS errors, `0` unexpected failed HTTP requests).
+
+---
+
+## 15. Deployment Architecture (₹0/Month Cloud Demo)
+
+- **Frontend:** Render Free Static Site (`smart-banking-portal`, Root: `frontend/`, `npm ci && npm run build`, SPA rewrite `/* -> /index.html`) -> https://smart-banking-portal.onrender.com
+- **Backend:** Render Free Docker Web Service (`smart-banking-api`, Singapore, `0.1 CPU`, `512 MB RAM`, Health Check `/health`) -> https://smart-banking-api-4dr6.onrender.com/health
+- **Database:** Neon Free PostgreSQL (`SmartBankingPortalDb`, AWS Singapore `ap-southeast-1`, PgBouncer pooled TLS connection)
+- **Object Storage:** Backblaze B2 private bucket (`us-west-004`, `$0.00` hard usage caps, bucket-scoped Read/Write key)
+
+---
+
+## 16. Detailed Documentation Index
+
+- **Executive Summary:** [`docs/SMART_BANKING_PORTAL_EXECUTIVE_SUMMARY.md`](docs/SMART_BANKING_PORTAL_EXECUTIVE_SUMMARY.md)
+- **Complete 13-Chapter Reference:** [`docs/project-documentation/README.md`](docs/project-documentation/README.md)
+  - [01 Overview](docs/project-documentation/01_PROJECT_OVERVIEW.md) | [02 Architecture](docs/project-documentation/02_SYSTEM_ARCHITECTURE.md) | [03 Tech Stack](docs/project-documentation/03_TECHNOLOGY_STACK.md) | [04 Features](docs/project-documentation/04_FEATURES_AND_MODULES.md)
+  - [05 Database Design](docs/project-documentation/05_DATABASE_DESIGN.md) | [06 API Reference](docs/project-documentation/06_API_REFERENCE.md) | [07 Security & RBAC](docs/project-documentation/07_SECURITY_AND_ACCESS_CONTROL.md) | [08 Deployment](docs/project-documentation/08_DEPLOYMENT_AND_CONFIGURATION.md)
+  - [09 Testing](docs/project-documentation/09_TESTING_AND_VALIDATION.md) | [10 Limitations & Roadmap](docs/project-documentation/10_KNOWN_LIMITATIONS_AND_FUTURE_SCOPE.md) | [11 User Guide](docs/project-documentation/11_USER_GUIDE.md) | [12 Glossary](docs/project-documentation/12_GLOSSARY_AND_TERMINOLOGY.md)
+- **Incedo Presentation Package:** [`docs/INCEDO_DEMO_SCRIPT.md`](docs/INCEDO_DEMO_SCRIPT.md) | [`docs/INCEDO_DEMO_FLOW.md`](docs/INCEDO_DEMO_FLOW.md) | [`docs/INCEDO_DEMO_RECORDING_CHECKLIST.md`](docs/INCEDO_DEMO_RECORDING_CHECKLIST.md) | [`docs/INCEDO_PROJECT_OVERVIEW.md`](docs/INCEDO_PROJECT_OVERVIEW.md)
+
+---
+
+## 17. Known Limitations & Future Scope
+
+1. **AI Copilot Disabled (`HTTP 503`):** Implemented end-to-end (`AiAssistantService`, `TicketAiController`, `AiAssistantDock`) and verified via 11 mocked unit tests, but intentionally unconfigured in the free hosted demo (`AI__ApiKey` unset) to avoid external LLM costs. Live endpoints return an expected `HTTP 503` configuration response.
+2. **Notifications Not Implemented:** The `Notifications` table exists in the database schema (`IBankingDbContext.Notifications`), but no service, controller endpoint, or UI feed creates or retrieves notifications yet.
+3. **Render Free Cold Starts:** The free Render backend sleeps after 15 minutes of inactivity and takes ~45–60 seconds to wake on the first request (mitigated by a `65,000 ms` Axios timeout).
+4. **Minor UI Polish Items Observed in Acceptance Testing:** Right-edge action buttons on `/agent/tickets` and `/admin/tickets` require horizontal scrolling at `1280px` width; staff KYC tables (`KycPage.tsx`) omit a Customer Name/Email column, display `AWS_S3` from the default `StorageProvider` string even when routed to Backblaze B2, and render the `Register KYC Document` button for staff; `AiAssistantDock.tsx` polls `GET /api/tickets/{id}/ai/analysis` on mount, returning `404` for unanalyzed tickets (handled silently in UI).
+5. **Future Roadmap:** Notification service & UI bell feed, staff KYC UI & responsive `1280px` queue improvements, `204` response for empty AI analysis polls, and always-on cloud compute deployment for production SLAs.

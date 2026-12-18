@@ -90,6 +90,20 @@ venv/
 *.p12
 *.key
 *.pem
+*.crt
+*.cer
+
+# ==========================================
+# DATABASE DUMPS, MEDIA & GENERATED PDFS
+# ==========================================
+*.bak
+*.dump
+*.sql.gz
+*.mp4
+*.mov
+*.mkv
+*.webm
+docs/Smart_Banking_Portal_*.pdf
 
 # ==========================================
 # OS GENERATED FILES
